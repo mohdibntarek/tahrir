@@ -2,6 +2,13 @@
 
 All notable changes to Tahrir are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-22
+
+### Fixed
+
+- Isolated `--to ipynb` chapter previews resolve relative figure and media paths from the book directory, so books with a `figures/` tree render previews correctly.
+- The preview builder uses Bun through its shebang.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

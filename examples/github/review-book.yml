@@ -24,7 +24,7 @@ jobs:
       # (for example setup-python + pip install -r requirements.txt, or R).
       - name: Build Tahrir review previews
         id: tahrir
-        uses: mohdibntarek/tahrir/actions/review-preview@v0.1.0
+        uses: mohdibntarek/tahrir/actions/review-preview@v0.1.1
         with:
           book-dir: .
           # static-dir defaults to the Quarto book output-dir.

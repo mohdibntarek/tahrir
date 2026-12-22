@@ -17,7 +17,7 @@ for a fix and coordinated disclosure before publishing details.
 ## Supported versions
 
 Tahrir is pre-1.0. Security fixes land on the `main` branch and go out in the
-next release. Only the latest tagged release (currently `v0.1.0`) and `main`
+next release. Only the latest tagged release (currently `v0.1.1`) and `main`
 receive fixes; older tags do not.
 
 ## Deployment security notes

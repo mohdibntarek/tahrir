@@ -110,7 +110,7 @@ After `bun run demo:build && bun run demo:serve`:
 
 ## Troubleshooting
 
-- **`quarto render --to ipynb` errors inside a book** — the builder and local preview render an isolated standalone copy. Project includes and relative paths may not resolve; see [Embedding](embedding.md#preview-generation-limitation).
+- **`quarto render --to ipynb` errors inside a book** — the builder and local preview render an isolated standalone copy with the book directory on Pandoc's resource path. Relative figures resolve, but project includes, shortcodes and other relative data paths may not; see [Embedding](embedding.md#preview-generation-limitation).
 - **Preview stale after reload** — opening the window immediately refreshes a restored stale draft; Markdown-only edits rebuild locally, while changed code cells show **Code not executed in this preview** unless signed in and **Local Quarto** is selected on localhost.
 - **`--no-execute` refuses a project** — the book declares Quarto `pre-render`/`post-render` hooks, filters, or `_extensions`. Remove them or explicitly pass `--allow-project-hooks` only for trusted books (the ambient environment cannot enable this).
 - **E2E cannot find Chrome** — install Chrome or set `CHROME_PATH`.

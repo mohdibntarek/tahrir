@@ -47,7 +47,7 @@ The input chapters are never modified. Generated previews are not written back i
 
 ### Preview generation limitation
 
-Quarto does not support `--to ipynb` directly inside a book project. Tahrir therefore renders a temporary standalone copy of each `.qmd` chapter with `quarto render chapter.qmd --to ipynb`. Project-wide includes, shortcodes and relative data or image paths may not resolve in the isolated copy. Keep previewed chapters self-contained for reliable previews.
+Quarto does not support `--to ipynb` directly inside a book project. Tahrir therefore renders a temporary standalone copy of each `.qmd` chapter with `quarto render chapter.qmd --to ipynb` and passes the book directory on Pandoc's resource path. Relative figure and media paths resolve from the book directory; project-wide includes, shortcodes and other relative data paths may still not resolve in the isolated copy. Keep previewed chapters self-contained for reliable previews.
 
 ## 2. Generate the manifest
 
