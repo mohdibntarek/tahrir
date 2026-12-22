@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   findProjectCodeHooks,
   gitHubRepoFromGit,
+  ipynbRenderArgs,
   isSafeRelativePath,
   isSafeRepoName,
   parseGitHubRemote,
@@ -13,6 +14,22 @@ import {
   uniqueSlug,
   validGitBranchName,
 } from '../../scripts/build-review-previews.mjs';
+
+describe('build-review-previews ipynb render arguments', () => {
+  it('resolves chapter resources from the book directory', () => {
+    const args = ipynbRenderArgs('chapter.qmd', true, '/book', '/work');
+    expect(args).toEqual([
+      'render',
+      'chapter.qmd',
+      '--to',
+      'ipynb',
+      '--no-execute',
+      '--resource-path',
+      `/book${delimiter}/work`,
+    ]);
+    expect(ipynbRenderArgs('chapter.qmd', false, '/book', '/work')).not.toContain('--no-execute');
+  });
+});
 
 describe('build-review-previews project detection', () => {
   it('parses GitHub HTTPS, SSH and scp-style remotes', () => {

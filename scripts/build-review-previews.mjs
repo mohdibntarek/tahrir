@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Build static, read-only review artifacts for a Quarto book.
  *
@@ -30,7 +30,7 @@ import {
   statSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, extname, join, relative as relativePath, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, extname, join, relative as relativePath, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -355,6 +355,18 @@ function quartoEnv() {
   return env;
 }
 
+export function ipynbRenderArgs(isolatedName, noExecute, bookDir, workDir) {
+  return [
+    'render',
+    isolatedName,
+    '--to',
+    'ipynb',
+    ...(noExecute ? ['--no-execute'] : []),
+    '--resource-path',
+    `${bookDir}${delimiter}${workDir}`,
+  ];
+}
+
 function runQuarto(args, cwd, capture = false, options = {}) {
   if (options.deadline && Date.now() >= options.deadline) throw new Error('Review preview build timed out');
   const timeout = options.deadline
@@ -543,7 +555,7 @@ function main() {
       writeFileSync(join(workDir, isolatedName), prepareQmdForIpynbPreview(qmd), 'utf8');
       console.log(`Generating read-only ipynb preview for ${rel}…`);
       runQuarto(
-        noExecute ? ['render', isolatedName, '--to', 'ipynb', '--no-execute'] : ['render', isolatedName, '--to', 'ipynb'],
+        ipynbRenderArgs(isolatedName, noExecute, bookDir, workDir),
         workDir,
         false,
         { deadline: overallDeadline },
