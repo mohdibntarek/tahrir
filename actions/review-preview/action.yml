@@ -1,0 +1,91 @@
+name: Build Tahrir review previews
+description: Render a Quarto book and publish Tahrir review artifacts (manifest, qmd copies, read-only ipynb previews and browser bundle). Code execution is disabled by default.
+inputs:
+  book-dir:
+    description: Quarto book source directory, relative to the caller workspace.
+    required: false
+    default: .
+  static-dir:
+    description: Optional output directory for review artifacts. Omit to use the Quarto book output-dir; if set, must resolve inside book-dir and match the Quarto output-dir when rendering.
+    required: false
+    default: ''
+  repo:
+    description: GitHub repository (owner/name) recorded in the manifest for handoff links and submissions. Defaults to the workflow repository.
+    required: false
+    default: ''
+  branch:
+    description: Default branch recorded in the manifest. Defaults to TAHRIR_BRANCH, the PR base branch or the repository default branch.
+    required: false
+    default: ''
+  repo-prefix:
+    description: Repository subdirectory containing the book (for example examples/book), used as a prefix for manifest qmdPath targets.
+    required: false
+    default: ''
+  skip-book-render:
+    description: Set to "true" to reuse existing HTML and only regenerate review artifacts.
+    required: false
+    default: 'false'
+  execute-code:
+    description: Set to "true" ONLY for trusted code to execute Quarto code cells during the build.
+    required: false
+    default: 'false'
+  allow-project-hooks:
+    description: Set to "true" ONLY for trusted code to allow project pre-render/post-render hooks and filters with no-execute rendering.
+    required: false
+    default: 'false'
+  timeout-minutes:
+    description: Overall wall-clock timeout for book rendering and preview generation.
+    required: false
+    default: '15'
+  bun-version:
+    description: Bun version used to build Tahrir.
+    required: false
+    default: '1.3.11'
+outputs:
+  static-dir:
+    description: The built output directory containing review artifacts.
+    value: ${{ steps.build.outputs.static-dir }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version: ${{ inputs.bun-version }}
+    - name: Set up Quarto
+      uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2
+    - name: Build Tahrir review bundle
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../.."
+        bun install --frozen-lockfile
+        bun run --filter '@tahrir/review' build
+    - name: Build book and review artifacts
+      id: build
+      shell: bash
+      env:
+        TAHRIR_ACTION_REPO: ${{ inputs.repo }}
+        TAHRIR_ACTION_BRANCH: ${{ inputs.branch }}
+        TAHRIR_ACTION_PREFIX: ${{ inputs.repo-prefix }}
+        TAHRIR_STATIC_DIR: ${{ inputs.static-dir }}
+        TAHRIR_BOOK_DIR: ${{ inputs.book-dir }}
+        TAHRIR_SKIP_RENDER: ${{ inputs.skip-book-render }}
+        TAHRIR_EXECUTE_CODE: ${{ inputs.execute-code }}
+        TAHRIR_ALLOW_HOOKS: ${{ inputs.allow-project-hooks }}
+        TAHRIR_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        TAHRIR_STATIC_DIR_FILE: ${{ runner.temp }}/tahrir-static-dir.txt
+      run: |
+        set -euo pipefail
+        args=(--book-dir "$TAHRIR_BOOK_DIR" --timeout-minutes "$TAHRIR_TIMEOUT_MINUTES")
+        if [ -n "$TAHRIR_STATIC_DIR" ]; then args+=(--static-dir "$TAHRIR_STATIC_DIR"); fi
+        if [ -n "$TAHRIR_ACTION_REPO" ]; then args+=(--repo "$TAHRIR_ACTION_REPO"); fi
+        if [ -n "$TAHRIR_ACTION_BRANCH" ]; then args+=(--branch "$TAHRIR_ACTION_BRANCH"); fi
+        if [ -n "$TAHRIR_ACTION_PREFIX" ]; then args+=(--repo-prefix "$TAHRIR_ACTION_PREFIX"); fi
+        if [ "$TAHRIR_SKIP_RENDER" = "true" ]; then args+=(--skip-book-render); fi
+        if [ "$TAHRIR_EXECUTE_CODE" != "true" ]; then args+=(--no-execute); fi
+        if [ "$TAHRIR_ALLOW_HOOKS" = "true" ]; then args+=(--allow-project-hooks); fi
+        rm -f "$TAHRIR_STATIC_DIR_FILE"
+        env -u GITHUB_TOKEN -u GH_TOKEN -u ACTIONS_RUNTIME_TOKEN -u TAHRIR_ALLOW_PROJECT_HOOKS -u TAHRIR_NO_EXECUTE \
+          bun "$GITHUB_ACTION_PATH/../../scripts/build-review-previews.mjs" "${args[@]}"
+        resolved_static_dir="$(cat "$TAHRIR_STATIC_DIR_FILE")"
+        echo "static-dir=$resolved_static_dir" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,12 @@
+# Tahrir CI routing configuration (standard location for repositories without a
+# root _quarto.yml). Quarto books can put the same `tahrir.ci` block in
+# _quarto.yml; see docs/github.md.
+ci:
+  docs-only:
+    - docs/**
+    - README.md
+    - SECURITY.md
+    - CONTRIBUTING.md
+    - CODE_OF_CONDUCT.md
+    - LICENSE
+    - "**/*.md"

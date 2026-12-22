@@ -1,0 +1,38 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  title: "Tahrir Review Demo"
+  author: "Tahrir"
+  date: "2026-12-22"
+  chapters:
+    - index.qmd
+    - chapter.qmd
+    - analysis.qmd
+    - math.qmd
+  page-navigation: true
+  search: true
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    code-fold: false
+    include-after-body: review-loader.html
+
+jupyter: python3
+
+# Tahrir configuration consumed by the base-path builder and CI routing.
+# Docs-only PRs matching these patterns skip full code CI and run only the
+# Quarto book build job.
+tahrir:
+  ci:
+    docs-only:
+      - docs/**
+      - README.md
+      - SECURITY.md
+      - CONTRIBUTING.md
+      - CODE_OF_CONDUCT.md
+      - LICENSE
+      - "**/*.md"

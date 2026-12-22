@@ -1,0 +1,73 @@
+name: Plan Tahrir CI jobs
+description: Classify changed files so docs-only PRs skip full code CI while the Quarto book build job still runs.
+inputs:
+  config:
+    description: Path to _quarto.yml or .github/tahrir.yml. Auto-detected when empty.
+    required: false
+    default: ''
+  book-dir:
+    description: Quarto book directory used to auto-detect _quarto.yml.
+    required: false
+    default: .
+  base-ref:
+    description: Git base ref for the changed-files diff. Auto-detected for PR/push events when empty.
+    required: false
+    default: ''
+  head-ref:
+    description: Git head ref for the changed-files diff.
+    required: false
+    default: HEAD
+outputs:
+  docs-only:
+    description: "'true' when every changed file matches the configured docs-only patterns."
+    value: ${{ steps.plan.outputs.docs-only }}
+  run-code:
+    description: "'true' when code CI should run (false for docs-only changes)."
+    value: ${{ steps.plan.outputs.run-code }}
+  changed-count:
+    description: Number of changed files considered.
+    value: ${{ steps.plan.outputs.changed-count }}
+  code-files:
+    description: Newline-separated changed files outside docs-only patterns.
+    value: ${{ steps.plan.outputs.code-files }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version: 1.3.11
+    - name: Classify changed files
+      id: plan
+      shell: bash
+      env:
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_BOOK_DIR: ${{ inputs.book-dir }}
+        INPUT_BASE_REF: ${{ inputs.base-ref }}
+        INPUT_HEAD_REF: ${{ inputs.head-ref }}
+        EVENT_BEFORE: ${{ github.event.before }}
+        GIT_TERMINAL_PROMPT: '0'
+      run: |
+        set -euo pipefail
+        base="$INPUT_BASE_REF"
+        if [ -z "$base" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] || [ "$GITHUB_EVENT_NAME" = "pull_request_target" ]; then
+            case "$GITHUB_BASE_REF" in
+              -*|*..*|*' '*|'') echo "Invalid base branch" >&2; exit 1 ;;
+            esac
+            timeout 60 git fetch --no-tags origin "$GITHUB_BASE_REF" || true
+            base="origin/${GITHUB_BASE_REF}"
+          elif [ -n "$EVENT_BEFORE" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            base="$EVENT_BEFORE"
+          else
+            base="HEAD^"
+          fi
+        fi
+        head="$INPUT_HEAD_REF"
+        case "$base" in -*|*' '*) echo "Invalid base ref" >&2; exit 1 ;; esac
+        case "$head" in -*|*' '*) echo "Invalid head ref" >&2; exit 1 ;; esac
+        files="$(git diff --name-only -z "$base...$head" 2>/dev/null || git diff --name-only -z "$base" "$head" || true)"
+        printf '%s' "$files" > "$RUNNER_TEMP/tahrir-changed-files.txt"
+        args=(--book-dir "$INPUT_BOOK_DIR" --files-from "$RUNNER_TEMP/tahrir-changed-files.txt" --github-output)
+        if [ -n "$INPUT_CONFIG" ]; then args+=(--config "$INPUT_CONFIG"); fi
+        bun "$GITHUB_ACTION_PATH/../../scripts/ci-plan.mjs" "${args[@]}"

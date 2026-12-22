@@ -1,0 +1,37 @@
+{
+  "name": "tahrir",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "bun@1.3.11",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "bun run --filter '@tahrir/review' build && bun run --filter '@tahrir/gateway' build",
+    "test": "vitest run",
+    "test:docs": "vitest run tests/unit/build-docs.test.ts",
+    "typecheck": "bun run --filter '@tahrir/review' typecheck && bun run --filter '@tahrir/gateway' typecheck",
+    "demo:build": "bun run --filter '@tahrir/review' build && bun scripts/build-review-previews.mjs --book-dir examples/book --static-dir examples/book/_book",
+    "demo:serve": "bun scripts/demo-serve.mjs",
+    "local:review": "bun scripts/local-review.mjs",
+    "e2e": "bun tests/e2e/demo.mjs",
+    "docs:build": "bun scripts/build-docs.mjs",
+    "docs:serve": "bun scripts/serve-docs.mjs",
+    "docs:publish": "bun scripts/publish-docs.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "esbuild": "^0.25.0",
+    "fake-indexeddb": "^6.0.0",
+    "jsdom": "^31.3.0",
+    "markdown-it": "^15.2.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.7.0",
+    "vite": "^7.0.0",
+    "vitest": "^4.1.11",
+    "vue": "^3.5.48"
+  },
+  "license": "MIT"
+}

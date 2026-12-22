@@ -1,0 +1,17 @@
+# Analysis example {#sec-analysis}
+
+This chapter gives the review window a second chapter to switch between. It
+also contains a simple code chunk whose output is plain text, which makes it a
+useful target for checking output-to-source mapping.
+
+```{python}
+#| label: summary-output
+values = [3, 7, 11, 18]
+print("sum:", sum(values))
+print("mean:", sum(values) / len(values))
+```
+
+The paragraph after the output should still match uniquely even though the
+chapter contains several code cells and headings. A reviewer can open the
+window on this page and click **Analysis example** in the chapter selector to
+switch back and forth while keeping separate local drafts.

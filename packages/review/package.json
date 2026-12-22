@@ -1,0 +1,23 @@
+{
+  "name": "@tahrir/review",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "diff": "^8.0.2",
+    "dompurify": "^3.2.6",
+    "highlight.js": "^11.13.0",
+    "markdown-it": "^15.2.0",
+    "temml": "^0.14.1",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,38 @@
+# Example GitHub Actions workflow for a Quarto book repository.
+# Copy this file to .github/workflows/review-book.yml in your book repo and
+# replace the Tahrir action ref with a pinned commit you trust.
+name: Build book and Tahrir review previews
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Install your book's own runtime/dependencies before building
+      # (for example setup-python + pip install -r requirements.txt, or R).
+      - name: Build Tahrir review previews
+        id: tahrir
+        uses: mohdibntarek/tahrir/actions/review-preview@v0.1.0
+        with:
+          book-dir: .
+          # static-dir defaults to the Quarto book output-dir.
+          # repo defaults to the workflow repository (owner/name)
+          # branch defaults to the PR base branch or repository default branch
+          # execute-code defaults to false; opt in only for trusted code
+      - name: Upload built book and review artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: book-preview
+          path: ${{ steps.tahrir.outputs.static-dir }}

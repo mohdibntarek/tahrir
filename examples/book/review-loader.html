@@ -1,0 +1,21 @@
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    window.TahrirReviewConfig = {
+      projectId: "tahrir-demo-book",
+      title: "Review: Tahrir Review Demo",
+      manifestUrl: "review/manifest.json",
+      // The demo gateway is same-origin, so login and automatic PR modes are
+      // available whenever GitHub OAuth credentials are configured. Manual
+      // handoff stays available in the footer. Add ?tahrir_manual=1 to force
+      // pure zero-service handoff mode without gateway calls.
+      gatewayUrl: params.has("tahrir_manual") ? "" : window.location.origin,
+      // Local demo includes an opt-in trusted Quarto preview endpoint. On a
+      // pure static host (no gateway), omit previewEndpoint to use static CI
+      // previews only.
+      previewEndpoint: "/api/preview",
+      labels: ["review", "tahrir"]
+    };
+  })();
+</script>
+<script src="review/tahrir-review.js"></script>

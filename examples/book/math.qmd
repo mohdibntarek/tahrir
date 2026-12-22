@@ -1,0 +1,24 @@
+# A page with math {#sec-math}
+
+Inline mathematics should survive the read-only preview. Einstein's relation
+$E = mc^2$ is one example, and a fraction like $\frac{a+b}{c}$ is another.
+
+The quadratic formula is a labelled display equation:
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$ {#eq-quadratic}
+
+Equation @eq-quadratic gives the roots of a quadratic. Clicking this paragraph
+should select it in the qmd editor even though the cross-reference is resolved
+differently in the preview.
+
+A second, unnumbered display equation has no label:
+
+$$
+\int_0^1 x^2 \, dx = \frac{1}{3}
+$$
+
+The final paragraph has a matrix, $\begin{pmatrix} a & b \\ c & d \end{pmatrix}$,
+and a sum, $\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$, so clicking around the page
+exercises more than one math block.

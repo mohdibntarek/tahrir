@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
+
+# Local environment files (keep the example)
+.env
+.env.*
+!.env.example
+
+# Demo build output and temporary files
+examples/book/_book/
+examples/book/.review-tmp/
+examples/book/.quarto/
+examples/book/review-loader.local.html
+
+# Generated documentation site
+.docs-site/
