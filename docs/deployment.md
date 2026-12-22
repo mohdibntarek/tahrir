@@ -4,7 +4,7 @@ This guide walks through a complete public deployment: a static Quarto book/site
 
 All examples use placeholders (`example.com`, `gateway.example.com`, `owner/book`). Never commit OAuth client secrets, session secrets, GitHub tokens, or personal account details. Store secrets only in the hosting provider's secret environment settings.
 
-**Quick links:** [Architecture](#architecture) · [OAuth App](#1-create-the-github-oauth-app) · [Organization approval](#2-handle-organization-oauth-app-access-restrictions) · [Gateway hosting](#3-deploy-the-gateway-on-render) · [DNS](#5-configure-dns) · [GitHub Pages](#6-configure-github-pages) · [Wiring loaders](#7-wire-the-review-loaders) · [Verification](#8-verify-end-to-end) · [Operations](#9-operations-and-security) · [Troubleshooting](#troubleshooting)
+**Quick links:** [Architecture](#architecture) · [OAuth App](#1-create-the-github-oauth-app) · [Organization approval](#2-handle-organization-oauth-app-access-restrictions) · [Gateway hosting](#3-deploy-the-gateway-on-render) · [DNS](#5-configure-dns-with-cloudflare) · [GitHub Pages](#6-configure-github-pages) · [Wiring loaders](#7-wire-the-review-loaders) · [Verification](#8-verify-end-to-end) · [Operations](#9-operations-and-security) · [Troubleshooting](#troubleshooting)
 
 ## Architecture
 
