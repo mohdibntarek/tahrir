@@ -112,6 +112,45 @@ describe('read-only ipynb viewer', () => {
     expect(codeContainer.querySelector('math')).toBeNull();
   });
 
+  it('preserves TeX matrices and standalone equals lines through Markdown rendering', () => {
+    const container = document.createElement('div');
+    renderNotebook(
+      container,
+      parseNotebook({
+        cells: [
+          {
+            cell_type: 'markdown',
+            source: [
+              'The in-plane constitutive matrix is',
+              '',
+              '$$',
+              'C_{\\mathrm{pe}}',
+              '=',
+              '\\begin{pmatrix}',
+              '\\lambda+2\\mu & \\lambda & 0 \\\\',
+              '\\lambda & \\lambda+2\\mu & 0 \\\\',
+              '0 & 0 & \\mu',
+              '\\end{pmatrix}.',
+              '$$',
+              '',
+              'Both matrices have the same shear modulus $\\mu$.',
+            ].join('\n'),
+          },
+        ],
+      }),
+    );
+    const body = container.querySelector('.tahrir-markdown-body');
+    const display = body?.querySelector('.tahrir-math-display');
+    const table = display?.querySelector('mtable');
+    expect(display).toBeTruthy();
+    expect(table?.querySelectorAll('mtr')).toHaveLength(3);
+    expect(table?.querySelectorAll('mtd')).toHaveLength(9);
+    expect(display?.getAttribute('data-tex')).toContain('\\begin{pmatrix}');
+    expect(body?.querySelector('h1')).toBeNull();
+    expect(body?.textContent).not.toContain('TAHRIRMATHTOKEN');
+    expect(body?.textContent).not.toContain('\\begin{pmatrix}');
+  });
+
   it('shows a not-executed notice under code blocks without outputs in no-code mode', () => {
     const container = document.createElement('div');
     renderNotebook(

@@ -6,6 +6,129 @@ import type { NotebookCell, NotebookDocument, NotebookOutput } from './types';
 
 const markdown = new MarkdownIt({ html: true, linkify: false, breaks: false });
 const SAFE_URL = /^(https?:|mailto:|#|\/(?![/\\])|\.\/|\.\.\/)/i;
+const MATH_TOKEN_PREFIX = 'TAHRIRMATHTOKEN';
+const MATH_TOKEN_SUFFIX = 'ENDTOKEN';
+
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i -= 1) backslashes += 1;
+  return backslashes % 2 === 1;
+}
+
+function findUnescaped(text: string, needle: string, from: number): number {
+  let pos = from;
+  while ((pos = text.indexOf(needle, pos)) !== -1) {
+    if (!isEscaped(text, pos)) return pos;
+    pos += needle.length;
+  }
+  return -1;
+}
+
+function encodeMathToken(tex: string, displayMode: boolean): string {
+  const bytes = new TextEncoder().encode(tex);
+  let hex = '';
+  for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
+  return `${MATH_TOKEN_PREFIX}${displayMode ? 'D' : 'I'}${hex}${MATH_TOKEN_SUFFIX}`;
+}
+
+function decodeMathToken(hex: string): string {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Replaces TeX math spans with inert text tokens before Markdown-it runs.
+ * Markdown-it would otherwise interpret TeX syntax (backslash escapes, setext
+ * headings from standalone `=` lines, emphasis) and corrupt the math source.
+ */
+export function protectMathInMarkdown(source: string): string {
+  let out = '';
+  let i = 0;
+  let lineStart = true;
+  while (i < source.length) {
+    if (lineStart) {
+      const fence = /^( {0,3})(`{3,}|~{3,})/.exec(source.slice(i));
+      if (fence) {
+        const fenceChar = fence[2][0];
+        const fenceLength = fence[2].length;
+        const firstNewline = source.indexOf('\n', i + fence[0].length);
+        let end = source.length;
+        if (firstNewline !== -1) {
+          const closeRe = new RegExp(`^ {0,3}${fenceChar === '`' ? '`' : '~'}{${fenceLength},}\\s*$`);
+          let lineBegin = firstNewline + 1;
+          while (lineBegin <= source.length) {
+            const nextNewline = source.indexOf('\n', lineBegin);
+            const lineEnd = nextNewline === -1 ? source.length : nextNewline;
+            if (closeRe.test(source.slice(lineBegin, lineEnd))) {
+              end = nextNewline === -1 ? source.length : nextNewline + 1;
+              break;
+            }
+            if (nextNewline === -1) break;
+            lineBegin = nextNewline + 1;
+          }
+        }
+        out += source.slice(i, end);
+        i = end;
+        lineStart = i === 0 || source[i - 1] === '\n';
+        continue;
+      }
+    }
+    const ch = source[i];
+    if (ch === '`' && !isEscaped(source, i)) {
+      let tickCount = 1;
+      while (source[i + tickCount] === '`') tickCount += 1;
+      const ticks = '`'.repeat(tickCount);
+      let pos = i + tickCount;
+      let close = -1;
+      while ((pos = source.indexOf(ticks, pos)) !== -1) {
+        if (source[pos - 1] !== '`' && source[pos + tickCount] !== '`') {
+          close = pos;
+          break;
+        }
+        pos += tickCount;
+      }
+      if (close !== -1) {
+        const end = close + tickCount;
+        out += source.slice(i, end);
+        i = end;
+        lineStart = out.endsWith('\n');
+        continue;
+      }
+      out += ticks;
+      i += tickCount;
+      lineStart = false;
+      continue;
+    }
+    if (ch === '$' && !isEscaped(source, i)) {
+      if (source[i + 1] === '$') {
+        const close = findUnescaped(source, '$$', i + 2);
+        if (close !== -1) {
+          out += encodeMathToken(source.slice(i + 2, close), true);
+          i = close + 2;
+          lineStart = false;
+          continue;
+        }
+      } else {
+        let j = i + 1;
+        while (j < source.length && source[j] !== '\n') {
+          if (source[j] === '$' && !isEscaped(source, j)) break;
+          j += 1;
+        }
+        if (j < source.length && source[j] === '$' && j > i + 1) {
+          out += encodeMathToken(source.slice(i + 1, j), false);
+          i = j + 1;
+          lineStart = false;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    lineStart = ch === '\n';
+    i += 1;
+  }
+  return out;
+}
 
 function sourceText(source: string | string[] | undefined): string {
   if (Array.isArray(source)) return source.join('');
@@ -66,7 +189,7 @@ function hardenPreviewMedia(root: ParentNode): void {
 }
 
 export function renderMarkdownSafe(source: string): string {
-  return sanitize(markdown.render(source));
+  return sanitize(markdown.render(protectMathInMarkdown(source)));
 }
 
 /**
@@ -145,10 +268,7 @@ export function enhanceMathInElement(root: HTMLElement): void {
     return changed;
   };
 
-  for (const node of textNodes) {
-    const data = node.data;
-    if (!data.includes('$')) continue;
-    const fragment = document.createDocumentFragment();
+  const processRawMath = (data: string, fragment: DocumentFragment): boolean => {
     const displayRe = /\$\$([\s\S]+?)\$\$/g;
     let changed = false;
     let last = 0;
@@ -165,7 +285,34 @@ export function enhanceMathInElement(root: HTMLElement): void {
       last = match.index + match[0].length;
     }
     if (last < data.length) changed = processInline(data.slice(last), fragment) || changed;
-    if (changed) node.replaceWith(fragment);
+    return changed;
+  };
+
+  const processMathText = (data: string, fragment: DocumentFragment): boolean => {
+    const tokenRe = new RegExp(`${MATH_TOKEN_PREFIX}([DI])([0-9a-f]+)${MATH_TOKEN_SUFFIX}`, 'g');
+    let changed = false;
+    let last = 0;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRe.exec(data))) {
+      if (match.index > last) changed = processRawMath(data.slice(last, match.index), fragment) || changed;
+      const math = buildMathNode(decodeMathToken(match[2]), match[1] === 'D');
+      if (math) {
+        fragment.append(math);
+        changed = true;
+      } else {
+        fragment.append(document.createTextNode(match[0]));
+      }
+      last = match.index + match[0].length;
+    }
+    if (last < data.length) changed = processRawMath(data.slice(last), fragment) || changed;
+    return changed;
+  };
+
+  for (const node of textNodes) {
+    const data = node.data;
+    if (!data.includes('$') && !data.includes(MATH_TOKEN_PREFIX)) continue;
+    const fragment = document.createDocumentFragment();
+    if (processMathText(data, fragment)) node.replaceWith(fragment);
   }
 }
 
