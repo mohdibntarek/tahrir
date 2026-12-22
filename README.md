@@ -42,6 +42,7 @@ Tahrir has exactly these features. No other tool I know of has this exact featur
 
 - **[User documentation](https://mohdibntarek.github.io/tahrir/user/)** — reviewer guide: editing, previews, drafts, issues, PRs and troubleshooting.
 - **[Developer documentation](https://mohdibntarek.github.io/tahrir/developer/)** — architecture, embedding, gateway deployment, GitHub integration, testing and local development.
+- **[Deployment guide](https://mohdibntarek.github.io/tahrir/developer/deployment/)** — complete public setup: OAuth App, organization access approval, Render instance, environment variables, DNS/TLS and verification.
 - **[Documentation overview](https://mohdibntarek.github.io/tahrir/)** · source Markdown in [docs/](docs/README.md).
 
 ## Stack

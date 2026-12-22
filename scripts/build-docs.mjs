@@ -61,6 +61,13 @@ export const DOC_PAGES = [
     title: 'GitHub integration',
     kind: 'developer',
   },
+  {
+    id: 'deployment',
+    source: 'docs/deployment.md',
+    route: '/developer/deployment/',
+    title: 'Deploying Tahrir',
+    kind: 'developer',
+  },
 ];
 
 const DOC_ROUTES = new Map([
@@ -71,6 +78,7 @@ const DOC_ROUTES = new Map([
   ['embedding.md', '/developer/embedding/'],
   ['gateway.md', '/developer/gateway/'],
   ['github.md', '/developer/github/'],
+  ['deployment.md', '/developer/deployment/'],
 ]);
 
 function escapeHtml(value) {

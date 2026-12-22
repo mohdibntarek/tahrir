@@ -219,6 +219,8 @@ Local preview is available only on localhost: the gateway refuses to start with 
 
 ### Deploying on a non-localhost/public domain
 
+For a complete step-by-step public deployment walkthrough — GitHub OAuth App creation, organization OAuth App access approval, Render web service on a free 0.1 CPU / 512 MB instance, environment variables, Cloudflare DNS, GitHub Pages custom domain and TLS, loader wiring, verification and troubleshooting — see [Deploying Tahrir for a public book](deployment.md).
+
 The browser library and gateway work on any HTTPS domain; nothing in the client bundle depends on localhost, Node, Quarto, or `node_modules`. A production same-site setup:
 
 ```bash

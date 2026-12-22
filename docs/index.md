@@ -13,6 +13,7 @@ Tahrir adds a **closable, local-first review window** to Quarto books and static
 | Review a book, edit qmd, or submit feedback | [User guide](user-guide.md) |
 | Add Tahrir to my Quarto book | [Embedding in a Quarto book](embedding.md) |
 | Deploy the GitHub gateway or configure OAuth/tokens | [Running the gateway](gateway.md) |
+| Deploy publicly end to end (Render, OAuth App, DNS/TLS) | [Deploying Tahrir](deployment.md) |
 | Set up PRs, issues, Actions or local clone review | [GitHub integration](github.md) |
 | Develop, test or publish the docs | [Development](development.md) |
 
