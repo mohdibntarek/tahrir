@@ -15,6 +15,27 @@ Clicking a cell in the read-only `.ipynb` preview (generated natively by Quarto)
 1. **Zero-service handoff** — no server; open a prefilled GitHub issue form (with diff/source references) when a repository is configured.
 2. **Click-to-PR gateway** — a small stateless GitHub OAuth/API gateway enables in-window GitHub sign-in and Create PR / Update PR / New stacked PR / Issue-only operations. No drafts or application database live on the gateway.
 
+## Motivation
+
+Tahrir was built to make it easy for the community to review and contribute edits to the [TopOpt.jl theory book](https://juliatopopt.github.io/TopOpt.jl/stable/book/index.html).
+
+I didn't like any of the options available for collaborative writing, editing and reviewing of Quarto-generated books, so I built (vibe-coded) my own called Tahrir. The key requirements were:
+
+1. The `.qmd` remains the only source of truth. Everything else is a view or rendered version of the `.qmd`; edits happen in the `.qmd` files.
+2. Anyone with a GitHub account can contribute feedback, either as an issue or as a pull request.
+3. Every review contribution is properly credited to its author/reviewer through GitHub commits and authors.
+4. Editing a single paragraph and previewing the rendered result are as easy as in Overleaf. In particular, clicking a preview paragraph navigates to the source paragraph, and double-clicking a source paragraph navigates to the preview.
+5. The review functionality is client-side only, with no server round-trips, running locally in your browser, which simplifies security.
+6. Secure by default: no code execution. Only the non-code parts are rendered in the preview by default, which naturally fits our book—generally no code, with occasional Manim-style animations.
+7. An optional localhost server mode can be easily launched for full Quarto preview functionality, including code execution, in a secure way.
+8. Fully open source, with no vendor lock-in or subscriptions.
+
+Tahrir has exactly these features. No other tool I know of has this exact feature set.
+
+## About the name
+
+*Tahrir* (تحرير, pronounced **taḥ-REER** — the **ḥ** is the Arabic letter ح, sometimes written as “7” in Latin script; IPA: /taħˈriːr/) is an Arabic word that carries a double meaning: **editing** and **freeing**. That reflects both sides of the project: anyone is free to edit and review a book, and Tahrir itself is fully open source and local-first, with no vendor lock-in or subscriptions. You are free to use it wherever you want and forever, or to modify it or move away from it.
+
 ## Documentation
 
 - **[User documentation](https://mohdibntarek.github.io/tahrir/user/)** — reviewer guide: editing, previews, drafts, issues, PRs and troubleshooting.
@@ -26,7 +47,7 @@ Clicking a cell in the read-only `.ipynb` preview (generated natively by Quarto)
 - **TypeScript** in strict mode for the review library, gateway and tests. Tooling scripts in `scripts/*.mjs` and `tests/e2e/demo.mjs` are plain Bun ESM scripts.
 - **Bun** workspaces, scripts and gateway runtime.
 - **Vite** library build for the browser bundle.
-- **Vitest + jsdom/fake-indexeddb** for unit, DOM and gateway tests.
+- **Vitest + jsdom/happy-dom/fake-indexeddb** for unit, DOM and gateway tests.
 - **Playwright Core + local Chrome** for the real-browser smoke test.
 - **Quarto** for book rendering, ipynb preview generation and the demo fixture.
 - **Vue 3** single-file components manage review-window interactivity and UX inside a Shadow DOM Web Component; Vite compiles templates ahead of time. `markdown-it` + `DOMPurify` render and sanitize preview cells; `highlight.js` highlights qmd Markdown and fenced code in the left editor; `diff` builds review diffs.
