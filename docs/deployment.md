@@ -186,39 +186,49 @@ If `oauthConfigured` is `false`, check `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`
 
 ## 4. Add the gateway custom domain
 
+In the worked example, the docs live at `example.com` and the gateway lives at `gateway.example.com`:
+
 1. In the Render service, open **Settings → Custom Domains** and add `gateway.example.com`.
 2. Copy the DNS target Render shows (for example `<service>.onrender.com`).
 3. Also confirm **Settings → Health Checks** uses `/healthz`.
-4. Add the DNS record below, then return to Render and click **Verify**.
+4. Create the DNS record described below, then return to Render and click **Verify**.
 5. Render verifies the domain and issues the HTTPS certificate automatically.
 
-## 5. Configure DNS
+## 5. Configure DNS with Cloudflare
 
-Examples below use Cloudflare DNS for `example.com`, but the record types are the same at any DNS provider.
+The worked example uses Cloudflare's free DNS service for `example.com`, but the same record types work at any DNS provider. The full Cloudflare process is:
 
-### Gateway record
+### Step A — Add the domain to Cloudflare
 
-In **DNS → Records**, add:
+1. Sign in to Cloudflare and choose **Add a site** / **Add domain**.
+2. Enter `example.com` and choose the **Free** plan.
+3. Cloudflare shows two assigned nameservers (for example `ns1.provider-dns.example` and `ns2.provider-dns.example`).
+4. At the domain registrar where `example.com` was purchased, replace the registrar's nameservers with those two Cloudflare nameservers.
+5. Wait until Cloudflare shows the zone as **Active** (DNS propagation can take from a few minutes to a few hours).
+6. Cloudflare may auto-import existing records. Review them and remove/override any parking, forwarding, or conflicting A/AAAA/CNAME records for `@`, `www`, or `gateway` before adding the records below.
+
+### Step B — Add the gateway record
+
+In Cloudflare → `example.com` → **DNS → Records**, add:
 
 | Field | Value |
 | --- | --- |
 | Type | `CNAME` |
 | Name / Host | `gateway` |
-| Target | The exact Render target (e.g. `<service>.onrender.com`) |
+| Target | The exact Render target copied from **Custom Domains** (e.g. `<service>.onrender.com`) |
 | Proxy status | **DNS only** (grey cloud, not orange) |
 | TTL | Auto |
 
-Save the record. Cloudflare may show a generic warning that proxying enables extra performance/security features; for initial Render custom-domain verification, keep it **DNS only** so Render can verify the CNAME and issue TLS normally.
+Save the record. Cloudflare may show a generic warning that proxying enables extra security/performance features; for initial Render custom-domain verification, keep the record **DNS only** so Render can verify the CNAME and issue its own TLS certificate normally.
 
 Then go back to Render → **Custom Domains** → **Verify**. After verification, test:
 
 ```bash
+dig +short gateway.example.com CNAME
 curl -sS https://gateway.example.com/healthz
 ```
 
-You can optionally enable Cloudflare's orange-cloud proxy later only with SSL/TLS set to **Full (strict)**, but it is unnecessary for this setup and DNS-only avoids cache/proxy quirks for OAuth and API routes.
-
-### GitHub Pages records
+### Step C — Add the GitHub Pages records
 
 Keep the `gateway` CNAME and add records for the documentation domain:
 
@@ -234,9 +244,31 @@ Keep the `gateway` CNAME and add records for the documentation domain:
 | AAAA (optional) | `@` | `2606:50c0:8003::153` | DNS only |
 | CNAME (optional) | `www` | `<owner>.github.io` | DNS only |
 
-Use **DNS only** for these as well; GitHub Pages can provision its certificate with them.
+Use **DNS only** for these as well; GitHub Pages can provision its certificate with them. The apex uses A/AAAA records rather than a CNAME, so no CNAME flattening is needed.
+
+### Step D — Verify propagation and service TLS
+
+```bash
+dig +short example.com A
+dig +short example.com AAAA
+dig +short www.example.com CNAME
+dig +short gateway.example.com CNAME
+curl -sS https://gateway.example.com/healthz
+```
+
+Render issues TLS for `gateway.example.com` after CNAME verification. GitHub Pages checks the apex DNS records from section 6 and then provisions TLS for `example.com`.
+
+### Optional: Cloudflare orange-cloud proxy later
+
+The initial, recommended setup keeps all records **DNS only** (grey cloud), which avoids proxy/cache quirks for OAuth, cookies, and API routes. If you later want Cloudflare's proxy:
+
+1. Change only the relevant record's proxy status to **Proxied** (orange cloud).
+2. In Cloudflare **SSL/TLS → Overview**, set encryption mode to **Full (strict)** so Cloudflare validates Render's/GitHub's origin certificate.
+3. Keep `/auth/*`, `/api/*`, and `/healthz` uncached, and retest sign-in/PR creation after the change. If you see OAuth/session issues, switch the gateway record back to **DNS only**; proxying is not required for Tahrir.
 
 ## 6. Configure GitHub Pages
+
+After the apex A/AAAA records from the Cloudflare example are saved:
 
 1. In the book repository, open **Settings → Pages**.
 2. Under **Custom domain**, enter `example.com` and click **Save**.
@@ -251,6 +283,7 @@ gh api -X PUT repos/OWNER/REPO/pages -F https_enforced=true
 Verify DNS and HTTPS:
 
 ```bash
+dig +short example.com A
 curl -sS -I https://example.com/ | head
 curl -sS -I https://www.example.com/ | head
 ```
