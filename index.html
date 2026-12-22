@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="Tahrir documentation — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>Tahrir documentation · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/" aria-current="page"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/">User docs</a>
+      <a href="/tahrir/developer/">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="home" tabindex="-1"><article class="docs-content"><h1 id="tahrir-documentation">Tahrir documentation</h1>
+<p>Start with <a href="/tahrir/user/">User documentation</a> or <a href="/tahrir/developer/">Developer documentation</a>.</p>
+<blockquote>
+<p><strong>Status:</strong> Tahrir is still in beta and under active development. Interfaces, APIs, manifests, preview behavior and UI may change between releases.</p>
+</blockquote>
+<p>Tahrir adds a <strong>closable, local-first review window</strong> to Quarto books and static publications: editing, previews, navigation and drafts run client-side in the browser without an app server. A gateway for GitHub sign-in and automatic issue/PR submission is optional, and Local Quarto code execution is localhost-only. Reviewers edit <code>.qmd</code> source beside a read-only notebook preview, keep drafts in browser IndexedDB, and submit changes as GitHub issues or pull requests.</p>
+<h2 id="quick-start-by-role">Quick start by role</h2>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>I want to…</th>
+<th>Start here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Review a book, edit qmd, or submit feedback</td>
+<td><a href="/tahrir/user/">User guide</a></td>
+</tr>
+<tr>
+<td>Add Tahrir to my Quarto book</td>
+<td><a href="/tahrir/developer/embedding/">Embedding in a Quarto book</a></td>
+</tr>
+<tr>
+<td>Deploy the GitHub gateway or configure OAuth/tokens</td>
+<td><a href="/tahrir/developer/gateway/">Running the gateway</a></td>
+</tr>
+<tr>
+<td>Deploy publicly end to end (Render, OAuth App, DNS/TLS)</td>
+<td><a href="/tahrir/developer/deployment/">Deploying Tahrir</a></td>
+</tr>
+<tr>
+<td>Set up PRs, issues, Actions or local clone review</td>
+<td><a href="/tahrir/developer/github/">GitHub integration</a></td>
+</tr>
+<tr>
+<td>Develop, test or publish the docs</td>
+<td><a href="/tahrir/developer/">Development</a></td>
+</tr>
+</tbody>
+</table></div><h2 id="choose-your-path">Choose your path</h2>
+<ul>
+<li><strong>Reviewers</strong> — start with the <a href="/tahrir/user/">User guide</a>: opening the window, editing qmd, navigating source and preview, local drafts, static and Local Quarto previews, highlighted-text issues, PRs, issues and troubleshooting.</li>
+<li><strong>Book authors and maintainers</strong> — see <a href="/tahrir/developer/embedding/">Embedding Tahrir in a Quarto book</a>, <a href="/tahrir/developer/gateway/">Running the gateway</a>, and <a href="/tahrir/developer/github/">GitHub integration</a> for build flags, manifest format, deployment, OAuth, environments, HTTP API and security.</li>
+<li><strong>Contributors</strong> — read <a href="/tahrir/developer/">Development</a> for setup, scripts, tests, source layout, CI and release steps.</li>
+</ul>
+<p>The root <a href="https://github.com/mohdibntarek/tahrir/blob/main/README.md" target="_blank" rel="noopener noreferrer">README<span class="sr-only"> (opens in a new tab)</span></a> is the quick start. See <a href="https://github.com/mohdibntarek/tahrir/tree/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE<span class="sr-only"> (opens in a new tab)</span></a> for licensing, <a href="https://github.com/mohdibntarek/tahrir/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md<span class="sr-only"> (opens in a new tab)</span></a> for vulnerability reporting, and <a href="https://github.com/mohdibntarek/tahrir/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG.md<span class="sr-only"> (opens in a new tab)</span></a> for release notes.</p>
+
+<div class="doc-cards">
+    <section class="doc-card">
+      <h2>User documentation</h2>
+      <p>Reviewer guide for opening the window, editing qmd, navigating source and preview, drafts, previews, highlighted-text issues, PRs and troubleshooting.</p>
+      <div class="card-links">
+        <a class="card-link" href="/tahrir/user/">Open user guide</a>
+      </div>
+    </section>
+    <section class="doc-card">
+      <h2>Developer documentation</h2>
+      <p>Architecture, embedding in Quarto books, gateway deployment, GitHub integration, tests and local development workflow.</p>
+      <div class="card-links">
+        <a class="card-link" href="/tahrir/developer/">Start developing</a>
+        <a class="card-secondary" href="/tahrir/developer/embedding/">Embedding</a>
+        <a class="card-secondary" href="/tahrir/developer/gateway/">Gateway</a>
+        <a class="card-secondary" href="/tahrir/developer/github/">GitHub</a>
+      </div>
+    </section>
+  </div></article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>

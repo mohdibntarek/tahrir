@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="Deploying Tahrir — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>Deploying Tahrir · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/">User docs</a>
+      <a href="/tahrir/developer/" class="is-active" aria-current="location">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="is-active" aria-current="page">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="" tabindex="-1"><article class="docs-content"><h1 id="deploying-tahrir-for-a-public-book">Deploying Tahrir for a public book</h1>
+<p>This guide walks through a complete public deployment: a static Quarto book/site on GitHub Pages, a custom domain, the stateless Tahrir gateway on a small cloud web service, a GitHub OAuth App, DNS/TLS, organization OAuth access approval, wiring the review window, and end-to-end verification.</p>
+<p>All examples use placeholders (<code>example.com</code>, <code>gateway.example.com</code>, <code>owner/book</code>). Never commit OAuth client secrets, session secrets, GitHub tokens, or personal account details. Store secrets only in the hosting provider's secret environment settings.</p>
+<p><strong>Quick links:</strong> <a href="#architecture">Architecture</a> · <a href="#1-create-the-github-oauth-app">OAuth App</a> · <a href="#2-handle-organization-oauth-app-access-restrictions">Organization approval</a> · <a href="#3-deploy-the-gateway-on-render">Gateway hosting</a> · <a href="#5-configure-dns-with-cloudflare">DNS</a> · <a href="#6-configure-github-pages">GitHub Pages</a> · <a href="#7-wire-the-review-loaders">Wiring loaders</a> · <a href="#8-verify-end-to-end">Verification</a> · <a href="#9-operations-and-security">Operations</a> · <a href="#troubleshooting">Troubleshooting</a></p>
+<h2 id="architecture">Architecture</h2>
+<p>A public deployment has three separate pieces:</p>
+<ol>
+<li><strong>Static docs on GitHub Pages</strong> — the rendered Quarto book/tutorials and the prebuilt <code>review/</code> artifacts (<code>manifest.json</code>, qmd copies, read-only ipynb previews, browser bundle).</li>
+<li><strong>Tahrir gateway on a small HTTPS cloud service</strong> — handles GitHub OAuth, encrypted <code>HttpOnly</code> session cookies, CSRF/Origin checks, allowlisted GitHub API calls, and PR/issue creation. It has no database and does not serve the book.</li>
+<li><strong>Custom domain</strong> — both the static site and gateway live under the same registrable domain, for example:
+<ul>
+<li>docs: <code>https://example.com</code></li>
+<li>gateway: <code>https://gateway.example.com</code></li>
+</ul>
+</li>
+</ol>
+<h3 id="why-a-shared-custom-domain-matters">Why a shared custom domain matters</h3>
+<p>Tahrir's session cookie is <code>HttpOnly</code>, <code>Secure</code>, and <code>SameSite=Lax</code>. Putting the docs on <code>https://&lt;owner&gt;.github.io/...</code> and the gateway on a random <code>https://&lt;service&gt;.onrender.com</code> is <strong>cross-site</strong>. Login may appear to succeed, but the session cookie may not be sent on API requests.</p>
+<p>Use either:</p>
+<ul>
+<li><strong>Subdomains on one custom domain</strong> (the setup described here): <code>https://example.com</code> + <code>https://gateway.example.com</code>, or</li>
+<li><strong>A same-origin reverse proxy</strong>: serve <code>/auth/*</code>, <code>/api/*</code>, and <code>/healthz</code> on the docs origin and proxy them to the gateway.</li>
+</ul>
+<p>Do not use a path-prefix proxy such as <code>/gateway</code> without adjusting cookie paths and callback URLs; <code>/auth</code>-scoped OAuth state cookies can break under a subpath.</p>
+<p>For a quick local evaluation, see <a href="/tahrir/developer/gateway/#run-locally">Run locally</a>. For all gateway environment variables and endpoints, see <a href="/tahrir/developer/gateway/">Running the gateway</a>.</p>
+<h2 id="1-create-the-github-oauth-app">1. Create the GitHub OAuth App</h2>
+<p>The gateway needs an OAuth App to exchange the authorization code for a user token server-side. The client secret stays on the gateway; the browser never receives the access token.</p>
+<ol>
+<li>Open GitHub <strong>Settings → Developer settings → OAuth Apps → New OAuth App</strong>. Direct URL: <code>https://github.com/settings/applications/new</code>.</li>
+<li>Fill in:
+<ul>
+<li><strong>Application name:</strong> e.g. <code>Your Book Review</code></li>
+<li><strong>Homepage URL:</strong> <code>https://example.com</code></li>
+<li><strong>Authorization callback URL:</strong> <code>https://gateway.example.com/auth/callback</code></li>
+<li><strong>Description:</strong> optional</li>
+</ul>
+</li>
+<li>Leave these settings as follows:
+<ul>
+<li><strong>Wildcard redirect URIs:</strong> disabled. Use the exact callback URL only — no trailing slash, no wildcard, no fragment.</li>
+<li><strong>Device Flow:</strong> not needed for the hosted gateway (it uses the standard OAuth web flow with a client secret).</li>
+</ul>
+</li>
+<li>Click <strong>Register application</strong>.</li>
+<li>Copy the <strong>Client ID</strong>.</li>
+<li>Click <strong>Generate a new client secret</strong> and copy it once. GitHub may not display it again.</li>
+<li>Enable <strong>Expire user access tokens</strong> in the OAuth App settings. This is the safer setting and is required for newly registered apps eventually.
+<ul>
+<li>Access tokens then last about <strong>8 hours</strong>.</li>
+<li>The gateway's default session lifetime is also 8 hours (<code>SESSION_TTL_SECONDS=28800</code>).</li>
+<li>Current gateway releases do not refresh expiring GitHub tokens, so reviewers sign in again after expiry. Do not set <code>SESSION_TTL_SECONDS</code> longer than the token lifetime.</li>
+</ul>
+</li>
+</ol>
+<p>Store the Client ID and Client Secret only in the gateway's server-side environment variables (<code>GITHUB_CLIENT_ID</code>, <code>GITHUB_CLIENT_SECRET</code>). Never commit them or put the client secret in browser code.</p>
+<h2 id="2-handle-organization-oauth-app-access-restrictions">2. Handle organization OAuth App access restrictions</h2>
+<p>Many organizations — including newly created organizations — enable <strong>OAuth App access restrictions</strong> by default. Organization members/outside collaborators then see an authorization error such as:</p>
+<blockquote>
+<p>Although you appear to have the correct authorization credentials, the organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited.</p>
+</blockquote>
+<p>A failed sign-in does <strong>not</strong> automatically create a pending request. Complete the request and approval flow:</p>
+<ol>
+<li><strong>Member side — request org access from personal settings:</strong>
+<ol>
+<li>Authorize the OAuth App for your personal account if it is not already in your authorized apps.</li>
+<li>Open personal <strong>Settings → Applications → Authorized OAuth Apps</strong> (<code>https://github.com/settings/applications</code>).</li>
+<li>Open the app's authorization page.</li>
+<li>Under <strong>Organization access</strong>, next to the target organization, click <strong>Request access</strong>.</li>
+<li>Confirm with <strong>Request approval from owners</strong>.</li>
+</ol>
+</li>
+<li><strong>Organization owner side — approve the request:</strong>
+<ol>
+<li>Open the organization on GitHub → <strong>Settings</strong>.</li>
+<li>In <strong>Third-party access</strong>, open <strong>OAuth app policy</strong>.</li>
+<li>Find the pending request next to the app, click <strong>Review</strong>, then <strong>Grant access</strong>.</li>
+<li>Only organization owners can see and approve requests. If no request appears, confirm it was submitted under the correct organization from personal <strong>Authorized OAuth apps</strong>, and that you are viewing the organization's settings as an owner.</li>
+</ol>
+</li>
+</ol>
+<p>For a different OAuth App, repeat the member request and owner approval using that app's own entry. Disabling OAuth App access restrictions for the organization is possible in organization settings but broadens third-party access and is not recommended.</p>
+<h2 id="3-deploy-the-gateway-on-render">3. Deploy the gateway on Render</h2>
+<p>The gateway is small and stateless; a low-cost/free web service is sufficient for review traffic, especially with local preview disabled.</p>
+<h3 id="hosting-plan-and-settings">Hosting plan and settings</h3>
+<ol>
+<li>Sign in to the cloud provider's dashboard (Render in this deployment) and choose <strong>New → Web Service</strong> under <strong>Web apps and APIs</strong>.
+<ul>
+<li>Do <strong>not</strong> create a Static Site (GitHub Pages hosts the docs), a datastore, Redis/Key Value, a background worker, or a cron job.</li>
+</ul>
+</li>
+<li>Connect the Tahrir repository. Two routes work:
+<ul>
+<li><strong>Public Git repository URL:</strong> paste <code>https://github.com/your-account/tahrir</code> if the provider offers a public-repo option. This avoids installing a provider GitHub App.</li>
+<li><strong>Provider GitHub App:</strong> if required, grant access to <strong>only the Tahrir repository</strong> (never all repositories), and revoke the app later if it is no longer needed.</li>
+</ul>
+</li>
+<li>Configure the service:</li>
+</ol>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td>e.g. <code>tahrir-gateway</code></td>
+</tr>
+<tr>
+<td>Repository</td>
+<td>your Tahrir repository</td>
+</tr>
+<tr>
+<td>Branch</td>
+<td><code>main</code></td>
+</tr>
+<tr>
+<td>Root Directory</td>
+<td>blank</td>
+</tr>
+<tr>
+<td>Runtime / Language</td>
+<td>Node (or Bun if offered); the commands invoke Bun explicitly</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>closest to reviewers (for example Frankfurt/EU Central, Virginia/Ohio, or Singapore)</td>
+</tr>
+<tr>
+<td>Build Command</td>
+<td><code>bun install --frozen-lockfile &amp;&amp; bun run build</code> (or <code>bun run --filter '@tahrir/gateway' build</code>)</td>
+</tr>
+<tr>
+<td>Start Command</td>
+<td><code>bun apps/gateway/dist/server.js</code></td>
+</tr>
+<tr>
+<td>Health Check Path</td>
+<td><code>/healthz</code></td>
+</tr>
+<tr>
+<td>Instance Type</td>
+<td>Free is enough for low-volume review traffic: <strong>0.1 CPU / 512 MB RAM</strong></td>
+</tr>
+<tr>
+<td>Auto-Deploy</td>
+<td>enabled if desired</td>
+</tr>
+<tr>
+<td>Disk / Persistent Disk</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Pre-deploy / Cron / Background worker</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div><p>Notes:</p>
+<ul>
+<li>The root <code>bun run build</code> also builds the review bundle; that is harmless.</li>
+<li>The root package has no <code>start</code> script, so make sure the start command explicitly runs <code>apps/gateway/dist/server.js</code>.</li>
+<li><strong>Do not set <code>PORT</code> manually.</strong> Render injects the listening port; the gateway reads <code>PORT</code>.</li>
+<li>On the 0.1 CPU / 512 MB free instance, services spin down after inactivity. The first request after idle can take ~30–60 seconds to wake, which can make the first sign-in feel slow. Upgrade to a paid instance if cold starts are undesirable.</li>
+<li>If the health-check field is not visible during creation, add <code>/healthz</code> later under <strong>Settings → Health Checks</strong>.</li>
+</ul>
+<h3 id="environment-variables">Environment variables</h3>
+<p>Add these in the service's <strong>Environment</strong> section (mark secrets as secret):</p>
+<pre><code class="language-bash">NODE_ENV=production
+HOST=0.0.0.0
+
+PUBLIC_GATEWAY_URL=https://gateway.example.com
+ALLOWED_BOOK_ORIGINS=https://example.com
+ALLOWED_REPOS=owner/book
+OAUTH_SCOPE=read:user public_repo
+COOKIE_SECURE=true
+ENABLE_LOCAL_PREVIEW=false
+
+GITHUB_CLIENT_ID=&lt;OAuth App Client ID&gt;
+GITHUB_CLIENT_SECRET=&lt;OAuth App Client Secret&gt;
+SESSION_SECRET=&lt;stable random secret&gt;
+</code></pre>
+<p>Purpose of each variable:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Variable</th>
+<th>Value / purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NODE_ENV</code></td>
+<td><code>production</code> requires an HTTPS public URL, secure cookies, and a configured <code>SESSION_SECRET</code> of at least 32 characters.</td>
+</tr>
+<tr>
+<td><code>HOST</code></td>
+<td><code>0.0.0.0</code> so the platform can route traffic to the container.</td>
+</tr>
+<tr>
+<td><code>PORT</code></td>
+<td><strong>Leave unset</strong>; the platform injects it.</td>
+</tr>
+<tr>
+<td><code>PUBLIC_GATEWAY_URL</code></td>
+<td>Exact public HTTPS origin, no trailing slash; must match the OAuth callback (<code>https://gateway.example.com/auth/callback</code>).</td>
+</tr>
+<tr>
+<td><code>ALLOWED_BOOK_ORIGINS</code></td>
+<td>Exact page origin(s) allowed to call the gateway, comma-separated if multiple. No path or trailing slash; e.g. <code>https://example.com</code>.</td>
+</tr>
+<tr>
+<td><code>ALLOWED_REPOS</code></td>
+<td>Comma-separated allowlisted <code>owner/name</code> repositories the gateway may edit. Keep minimal.</td>
+</tr>
+<tr>
+<td><code>OAUTH_SCOPE</code></td>
+<td><code>read:user public_repo</code> for public books; use <code>read:user repo</code> only if reviewers need access to private allowlisted repositories.</td>
+</tr>
+<tr>
+<td><code>COOKIE_SECURE</code></td>
+<td><code>true</code> behind HTTPS. Required for production.</td>
+</tr>
+<tr>
+<td><code>ENABLE_LOCAL_PREVIEW</code></td>
+<td><code>false</code> on public deployments. Local Quarto execution is localhost-only and refused on public URLs.</td>
+</tr>
+<tr>
+<td><code>GITHUB_CLIENT_ID</code></td>
+<td>OAuth App Client ID.</td>
+</tr>
+<tr>
+<td><code>GITHUB_CLIENT_SECRET</code></td>
+<td>OAuth App Client Secret. Server-side secret; never expose to browsers or commit.</td>
+</tr>
+<tr>
+<td><code>SESSION_SECRET</code></td>
+<td>Stable random string of at least 32 characters used to encrypt session cookies. Generate locally, paste into the secret field, and keep it stable across deploys. Changing it invalidates all reviewer sessions.</td>
+</tr>
+<tr>
+<td><code>SESSION_TTL_SECONDS</code></td>
+<td>Optional; default <code>28800</code> (8 hours). Keep at or below the GitHub token lifetime when token expiry is enabled.</td>
+</tr>
+<tr>
+<td><code>RATE_LIMIT_PER_MINUTE</code></td>
+<td>Optional; default <code>20</code>. Per-login in-memory API rate limit.</td>
+</tr>
+<tr>
+<td><code>FORK_POLL_ATTEMPTS</code></td>
+<td>Optional; default <code>5</code>.</td>
+</tr>
+</tbody>
+</table></div><p>Generate <code>SESSION_SECRET</code> locally without leaving it in shell history if desired:</p>
+<pre><code class="language-bash">openssl rand -base64 32
+# or
+python3 -c &quot;import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())&quot;
+</code></pre>
+<p>Do not use <strong>Trusted token mode</strong> (<code>TAHRIR_GITHUB_TOKEN</code>) on a public gateway. It is loopback-only and refused on non-loopback hosts/public URLs. Do not set <code>STATIC_DIR</code> for a gateway-only deployment; GitHub Pages serves the static book.</p>
+<h3 id="deploy-and-verify-the-service">Deploy and verify the service</h3>
+<ol>
+<li>Click <strong>Create Web Service</strong> and wait for the build/deploy to finish.</li>
+<li>Open the provider-assigned URL with <code>/healthz</code>, for example:</li>
+</ol>
+<pre><code class="language-bash">curl -sS https://&lt;service&gt;.onrender.com/healthz
+</code></pre>
+<p>Expected response with OAuth configured:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;name&quot;: &quot;tahrir-gateway&quot;,
+  &quot;oauthConfigured&quot;: true,
+  &quot;authMode&quot;: &quot;oauth&quot;,
+  &quot;localPreview&quot;: false
+}
+</code></pre>
+<p>If <code>oauthConfigured</code> is <code>false</code>, check <code>GITHUB_CLIENT_ID</code>/<code>GITHUB_CLIENT_SECRET</code> and redeploy. If the request wakes a cold free instance, allow ~30–60 seconds for the first response.</p>
+<h2 id="4-add-the-gateway-custom-domain">4. Add the gateway custom domain</h2>
+<p>In the worked example, the docs live at <code>example.com</code> and the gateway lives at <code>gateway.example.com</code>:</p>
+<ol>
+<li>In the Render service, open <strong>Settings → Custom Domains</strong> and add <code>gateway.example.com</code>.</li>
+<li>Copy the DNS target Render shows (for example <code>&lt;service&gt;.onrender.com</code>).</li>
+<li>Also confirm <strong>Settings → Health Checks</strong> uses <code>/healthz</code>.</li>
+<li>Create the DNS record described below, then return to Render and click <strong>Verify</strong>.</li>
+<li>Render verifies the domain and issues the HTTPS certificate automatically.</li>
+</ol>
+<h2 id="5-configure-dns-with-cloudflare">5. Configure DNS with Cloudflare</h2>
+<p>The worked example uses Cloudflare's free DNS service for <code>example.com</code>, but the same record types work at any DNS provider. The full Cloudflare process is:</p>
+<h3 id="step-a-add-the-domain-to-cloudflare">Step A — Add the domain to Cloudflare</h3>
+<ol>
+<li>Sign in to Cloudflare and choose <strong>Add a site</strong> / <strong>Add domain</strong>.</li>
+<li>Enter <code>example.com</code> and choose the <strong>Free</strong> plan.</li>
+<li>Cloudflare shows two assigned nameservers (for example <code>ns1.provider-dns.example</code> and <code>ns2.provider-dns.example</code>).</li>
+<li>At the domain registrar where <code>example.com</code> was purchased, replace the registrar's nameservers with those two Cloudflare nameservers.</li>
+<li>Wait until Cloudflare shows the zone as <strong>Active</strong> (DNS propagation can take from a few minutes to a few hours).</li>
+<li>Cloudflare may auto-import existing records. Review them and remove/override any parking, forwarding, or conflicting A/AAAA/CNAME records for <code>@</code>, <code>www</code>, or <code>gateway</code> before adding the records below.</li>
+</ol>
+<h3 id="step-b-add-the-gateway-record">Step B — Add the gateway record</h3>
+<p>In Cloudflare → <code>example.com</code> → <strong>DNS → Records</strong>, add:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Type</td>
+<td><code>CNAME</code></td>
+</tr>
+<tr>
+<td>Name / Host</td>
+<td><code>gateway</code></td>
+</tr>
+<tr>
+<td>Target</td>
+<td>The exact Render target copied from <strong>Custom Domains</strong> (e.g. <code>&lt;service&gt;.onrender.com</code>)</td>
+</tr>
+<tr>
+<td>Proxy status</td>
+<td><strong>DNS only</strong> (grey cloud, not orange)</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>Auto</td>
+</tr>
+</tbody>
+</table></div><p>Save the record. Cloudflare may show a generic warning that proxying enables extra security/performance features; for initial Render custom-domain verification, keep the record <strong>DNS only</strong> so Render can verify the CNAME and issue its own TLS certificate normally.</p>
+<p>Then go back to Render → <strong>Custom Domains</strong> → <strong>Verify</strong>. After verification, test:</p>
+<pre><code class="language-bash">dig +short gateway.example.com CNAME
+curl -sS https://gateway.example.com/healthz
+</code></pre>
+<h3 id="step-c-add-the-github-pages-records">Step C — Add the GitHub Pages records</h3>
+<p>Keep the <code>gateway</code> CNAME and add records for the documentation domain:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Type</th>
+<th>Name</th>
+<th>Target / address</th>
+<th>Proxy status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>@</code></td>
+<td><code>185.199.108.153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>A</td>
+<td><code>@</code></td>
+<td><code>185.199.109.153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>A</td>
+<td><code>@</code></td>
+<td><code>185.199.110.153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>A</td>
+<td><code>@</code></td>
+<td><code>185.199.111.153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>AAAA (optional)</td>
+<td><code>@</code></td>
+<td><code>2606:50c0:8000::153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>AAAA (optional)</td>
+<td><code>@</code></td>
+<td><code>2606:50c0:8001::153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>AAAA (optional)</td>
+<td><code>@</code></td>
+<td><code>2606:50c0:8002::153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>AAAA (optional)</td>
+<td><code>@</code></td>
+<td><code>2606:50c0:8003::153</code></td>
+<td>DNS only</td>
+</tr>
+<tr>
+<td>CNAME (optional)</td>
+<td><code>www</code></td>
+<td><code>&lt;owner&gt;.github.io</code></td>
+<td>DNS only</td>
+</tr>
+</tbody>
+</table></div><p>Use <strong>DNS only</strong> for these as well; GitHub Pages can provision its certificate with them. The apex uses A/AAAA records rather than a CNAME, so no CNAME flattening is needed.</p>
+<h3 id="step-d-verify-propagation-and-service-tls">Step D — Verify propagation and service TLS</h3>
+<pre><code class="language-bash">dig +short example.com A
+dig +short example.com AAAA
+dig +short www.example.com CNAME
+dig +short gateway.example.com CNAME
+curl -sS https://gateway.example.com/healthz
+</code></pre>
+<p>Render issues TLS for <code>gateway.example.com</code> after CNAME verification. GitHub Pages checks the apex DNS records from section 6 and then provisions TLS for <code>example.com</code>.</p>
+<h3 id="optional-cloudflare-orange-cloud-proxy-later">Optional: Cloudflare orange-cloud proxy later</h3>
+<p>The initial, recommended setup keeps all records <strong>DNS only</strong> (grey cloud), which avoids proxy/cache quirks for OAuth, cookies, and API routes. If you later want Cloudflare's proxy:</p>
+<ol>
+<li>Change only the relevant record's proxy status to <strong>Proxied</strong> (orange cloud).</li>
+<li>In Cloudflare <strong>SSL/TLS → Overview</strong>, set encryption mode to <strong>Full (strict)</strong> so Cloudflare validates Render's/GitHub's origin certificate.</li>
+<li>Keep <code>/auth/*</code>, <code>/api/*</code>, and <code>/healthz</code> uncached, and retest sign-in/PR creation after the change. If you see OAuth/session issues, switch the gateway record back to <strong>DNS only</strong>; proxying is not required for Tahrir.</li>
+</ol>
+<h2 id="6-configure-github-pages">6. Configure GitHub Pages</h2>
+<p>After the apex A/AAAA records from the Cloudflare example are saved:</p>
+<ol>
+<li>In the book repository, open <strong>Settings → Pages</strong>.</li>
+<li>Under <strong>Custom domain</strong>, enter <code>example.com</code> and click <strong>Save</strong>.</li>
+<li>Wait for GitHub's DNS check to pass.</li>
+<li>GitHub provisions the TLS certificate; this commonly takes 15–60 minutes. <strong>Enforce HTTPS</strong> may remain disabled until the certificate is approved.</li>
+<li>Once available, enable <strong>Enforce HTTPS</strong>. It can also be set through the API after the certificate is approved:</li>
+</ol>
+<pre><code class="language-bash">gh api -X PUT repos/OWNER/REPO/pages -F https_enforced=true
+</code></pre>
+<p>Verify DNS and HTTPS:</p>
+<pre><code class="language-bash">dig +short example.com A
+curl -sS -I https://example.com/ | head
+curl -sS -I https://www.example.com/ | head
+</code></pre>
+<p><code>www.example.com</code> should redirect to the apex domain. Confirm the static book and tutorials are reachable at their expected paths, for example <code>https://example.com/stable/book/</code> and <code>https://example.com/stable/tutorials/</code>.</p>
+<h2 id="7-wire-the-review-loaders">7. Wire the review loaders</h2>
+<p>In the book and tutorials source, point Tahrir at the gateway URL. For a Quarto site the loader is usually an <code>include-after-body</code> HTML file such as <code>review-loader.html</code>:</p>
+<pre><code class="language-html">&lt;script&gt;
+  window.TahrirReviewConfig = {
+    projectId: &quot;your-project-id&quot;,
+    title: &quot;Review: Your Book&quot;,
+    manifestUrl: &quot;review/manifest.json&quot;,
+    gatewayUrl: &quot;https://gateway.example.com&quot;
+  };
+&lt;/script&gt;
+&lt;script src=&quot;review/tahrir-review.js&quot; onerror=&quot;window.__tahrirReviewMissing = true;&quot;&gt;&lt;/script&gt;
+</code></pre>
+<ul>
+<li>Apply the same <code>gatewayUrl</code> to both the book and tutorials loaders if both are published.</li>
+<li>Omit <code>previewEndpoint</code> on public deployments; local preview code execution is not part of the public flow.</li>
+<li>Make sure <code>.gitignore</code> does not exclude the loader/banner HTML files (some Quarto tutorial <code>.gitignore</code> files ignore <code>*.html</code>; explicitly unignore <code>review-loader.html</code> and <code>review-banner.html</code>).</li>
+<li>Keep the generated <code>review/</code> artifacts (<code>manifest.json</code>, qmd copies, <code>.ipynb</code> previews, <code>tahrir-review.js</code>, third-party notices) in the built site.</li>
+<li>The manifest records the repository/default branch and the source branch or release. The review window displays that branch/release; PR submission is blocked from a non-default branch or a release page until the reviewer switches to the default branch.</li>
+<li>If you publish review UI only on dev/PR builds and hide it on release builds, gate the loader/artifact installation in CI by ref type (for example <code>github.ref_type == 'tag'</code> for releases vs branch pushes for dev).</li>
+</ul>
+<p>Example CI checks before publishing:</p>
+<pre><code class="language-bash">curl -sS https://gateway.example.com/healthz
+curl -sS -i -X OPTIONS https://gateway.example.com/auth/session \
+  -H 'Origin: https://example.com' \
+  -H 'Access-Control-Request-Method: GET' \
+  -H 'Access-Control-Request-Headers: content-type'
+curl -sS -i https://gateway.example.com/auth/session \
+  -H 'Origin: https://example.com'
+</code></pre>
+<p>The preflight should allow the docs origin with credentials; <code>/auth/session</code> should return JSON (unauthenticated until sign-in).</p>
+<h2 id="8-verify-end-to-end">8. Verify end to end</h2>
+<p>After CI deploys the dev/site artifacts:</p>
+<ol>
+<li>Hard-refresh a dev book page, e.g. <code>https://example.com/dev/book/index.html</code>.</li>
+<li>Click <strong>Review</strong>; the window should load the chapter qmd and read-only ipynb preview, and show the source branch/release.</li>
+<li>Click <strong>Sign in with GitHub</strong>; authorize the OAuth App.
+<ul>
+<li>If the organization has OAuth App access restrictions, complete the request/approval flow from step 2 and retry.</li>
+</ul>
+</li>
+<li>In the review window, make a small edit, confirm the preview/status updates, and click <strong>Create PR</strong>.</li>
+<li>Review the submission preview dialog, confirm it, and verify the draft PR appears in the target repository.</li>
+<li>Test a second edit → <strong>Update PR #n</strong> (pushes another commit to the same branch).</li>
+<li>Test <strong>Submit as issue</strong> for a static/no-gateway fallback; also test a highlighted-text issue when source text is selected.</li>
+<li>Repeat on the tutorials site (tutorials use a separate manifest/project id but the same gateway).</li>
+<li>Check the gateway <code>/healthz</code>, Render logs, and that the PR branch was created from the latest base branch and contains the edited <code>.qmd</code>.</li>
+<li>Review-window behavior to expect: the source branch/release is displayed; PR creation from a non-default branch or release asks the reviewer to switch to the default branch. Fork-based reviewers automatically get a fork synced with upstream before the PR branch is created; conflicting edits against the latest base branch produce an error instead of overwriting newer changes.</li>
+</ol>
+<h2 id="9-operations-and-security">9. Operations and security</h2>
+<ul>
+<li><strong>No secrets in source:</strong> keep <code>GITHUB_CLIENT_SECRET</code> and <code>SESSION_SECRET</code> only in the hosting provider's secret environment variables. Never commit tokens, client secrets, session secrets, or personal account details to the repository or post them in issues/chat.</li>
+<li><strong>Rotate OAuth client secret:</strong> generate a new secret in GitHub, update the gateway environment, and redeploy. The old secret stops working immediately.</li>
+<li><strong>Rotate <code>SESSION_SECRET</code>:</strong> setting a new value invalidates all existing reviewer sessions (they must sign in again). Keep it stable otherwise.</li>
+<li><strong>Expiring GitHub tokens:</strong> with token expiry enabled, reviewers re-authenticate after ~8 hours. Keep <code>SESSION_TTL_SECONDS</code> at or below that unless the gateway is updated for refresh-token support.</li>
+<li><strong>OAuth App access restrictions:</strong> keep the OAuth App approved for the organization; remove approval if no longer used. Announce any OAuth App name/callback changes to reviewers.</li>
+<li><strong>Provider auto-deploy:</strong> keep the Render service connected to the Tahrir <code>main</code> branch (or a reviewed release tag/commit) so gateway fixes deploy automatically. Pin the Tahrir commit in book CI reusable actions for reproducible preview builds.</li>
+<li><strong>No persistence:</strong> the gateway stores no database, sessions, or drafts. Reviewer drafts remain in browser IndexedDB; the GitHub token is only in the encrypted <code>HttpOnly</code> cookie.</li>
+<li><strong>Rate limits:</strong> in-memory per-login limits are per process. A single instance on the 0.1 CPU plan is appropriate; multiple replicas would need shared limiting.</li>
+<li><strong>Public preview safety:</strong> keep <code>ENABLE_LOCAL_PREVIEW=false</code> and use prebuilt static CI ipynb previews. Local Quarto is localhost-only and requires a trusted local machine/container.</li>
+<li><strong>Monitoring:</strong> set the Render health check to <code>/healthz</code> and check it after deploys and DNS/TLS changes. Free instances may cold-start slowly.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>healthz</code> shows <code>oauthConfigured: false</code> or <code>authMode: &quot;none&quot;</code></td>
+<td><code>GITHUB_CLIENT_ID</code> / <code>GITHUB_CLIENT_SECRET</code> missing or service not redeployed after editing env vars. Add/verify them in the hosting dashboard and redeploy.</td>
+</tr>
+<tr>
+<td>Sign-in redirects back with <code>redirect_uri</code> mismatch</td>
+<td>OAuth App callback must be exactly <code>https://gateway.example.com/auth/callback</code>; no trailing slash, wildcard, or different scheme/host. Update the OAuth App and ensure <code>PUBLIC_GATEWAY_URL</code> matches.</td>
+</tr>
+<tr>
+<td>GitHub shows “organization has enabled OAuth App access restrictions”</td>
+<td>Organization restrictions block unapproved OAuth apps. Request access from personal <strong>Settings → Applications → Authorized OAuth Apps → app → Organization access → Request access → Request approval from owners</strong>, then an organization owner approves it under <strong>Organization Settings → Third-party access → OAuth app policy → Review → Grant access</strong>. A failed sign-in alone does not create a request.</td>
+</tr>
+<tr>
+<td>“I don't see a pending request” in organization settings</td>
+<td>The request was not submitted yet, was submitted under a different organization/account, or you are not viewing as an organization owner. Complete the personal authorized-app request first; only owners see the OAuth app policy approvals.</td>
+</tr>
+<tr>
+<td>Login succeeds but API/PR calls appear unauthenticated or cookies are missing</td>
+<td>Cross-site docs/gateway domains. Use a shared custom domain (<code>example.com</code> + <code>gateway.example.com</code>) or same-origin reverse proxy. Also check <code>ALLOWED_BOOK_ORIGINS</code> is the exact docs origin with no path/trailing slash.</td>
+</tr>
+<tr>
+<td><code>ALLOWED_BOOK_ORIGINS</code> rejected / CORS preflight fails</td>
+<td>Origins are compared exactly. Include scheme and host only, no path; comma-separate multiple origins; redeploy after changing.</td>
+</tr>
+<tr>
+<td>Render custom domain verification fails</td>
+<td>Confirm the <code>gateway</code> CNAME targets Render's exact <code>&lt;service&gt;.onrender.com</code> hostname, Cloudflare proxy is <strong>DNS only</strong> (grey cloud), DNS has propagated, then click <strong>Verify</strong> again.</td>
+</tr>
+<tr>
+<td><code>https://gateway.example.com</code> shows certificate warning right after DNS</td>
+<td>Render may still be issuing TLS. Wait a few minutes and retry; keep the record DNS-only during verification.</td>
+</tr>
+<tr>
+<td>GitHub Pages DNS check passes but Enforce HTTPS is unavailable</td>
+<td>Wait for GitHub's certificate provisioning (often 15–60 minutes). Retry enabling Enforce HTTPS afterward.</td>
+</tr>
+<tr>
+<td>First sign-in or health check is very slow after idle</td>
+<td>Render free instance (0.1 CPU / 512 MB) spins down. First request cold-starts in ~30–60 seconds. Upgrade to a paid instance to avoid cold starts.</td>
+</tr>
+<tr>
+<td>Render deploy fails on start command</td>
+<td>Use start command <code>bun apps/gateway/dist/server.js</code>; the root package has no <code>start</code> script. Build with <code>bun install --frozen-lockfile &amp;&amp; bun run build</code> (or build the <code>@tahrir/gateway</code> package directly). Do not set <code>PORT</code>; the platform injects it.</td>
+</tr>
+<tr>
+<td>Gateway refuses to start with <code>HOST</code>/token/preview errors</td>
+<td>On public deployments use <code>NODE_ENV=production</code>, <code>HOST=0.0.0.0</code>, HTTPS <code>PUBLIC_GATEWAY_URL</code>, <code>COOKIE_SECURE=true</code>, <code>ENABLE_LOCAL_PREVIEW=false</code>, and OAuth credentials. Trusted token mode and Local Quarto are loopback-only by design.</td>
+</tr>
+<tr>
+<td>Sign-in works, then user is signed out after ~8 hours</td>
+<td><code>Expire user access tokens</code> is enabled; access tokens last ~8 hours and current gateway does not refresh them. Sign in again. Do not set <code>SESSION_TTL_SECONDS</code> beyond the token lifetime.</td>
+</tr>
+<tr>
+<td>Review button missing on a page</td>
+<td>Check the loader is included in the rendered page, <code>review/manifest.json</code> and <code>review/tahrir-review.js</code> exist in the deployed output, and review UI was not stripped for a release build. Check <code>manifestUrl</code> resolves on the same origin as the book page.</td>
+</tr>
+<tr>
+<td>PR creation blocked asking to switch branches</td>
+<td>The page manifest recorded a non-default source branch or a release. Switch to the default branch/dev build and retry from that page.</td>
+</tr>
+<tr>
+<td>PR would conflict with newer changes</td>
+<td>Tahrir merges reviewer edits with the latest base-branch content and reports conflicts instead of overwriting upstream edits. Refresh/pull the latest chapter content, reapply the edit, and retry.</td>
+</tr>
+<tr>
+<td>Fork-based PR creation fails</td>
+<td>The reviewer needed a fork and <code>public_repo</code> (public) or <code>repo</code> (private) scope; for private repos use <code>OAUTH_SCOPE=read:user repo</code> if appropriate. Tahrir syncs forks with upstream before branching; resolve existing fork conflicts on GitHub and retry.</td>
+</tr>
+</tbody>
+</table></div></article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="Embedding in a Quarto book — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>Embedding in a Quarto book · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/">User docs</a>
+      <a href="/tahrir/developer/" class="is-active" aria-current="location">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="is-active" aria-current="page">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="" tabindex="-1"><article class="docs-content"><h1 id="embedding-tahrir-in-a-quarto-book">Embedding Tahrir in a Quarto book</h1>
+<p>Tahrir consists of a browser bundle (<code>@tahrir/review</code>), a static preview builder and an optional gateway. A static-only deployment uses the bundle, the builder output and manual GitHub handoff. Adding the gateway enables in-window GitHub login and automatic PR/issue creation.</p>
+<p><strong>Quick links:</strong> <a href="#1-build-the-review-artifacts">Build artifacts</a> · <a href="#2-generate-the-manifest">Manifest</a> · <a href="#3-load-the-review-window-on-chapter-pages">Load the window</a> · <a href="#configuration-reference">Configuration</a> · <a href="#hosting-modes">Hosting modes</a> · <a href="#optional-local-preview-endpoint">Local preview</a></p>
+<h2 id="1-build-the-review-artifacts">1. Build the review artifacts</h2>
+<p>The build script inspects the Quarto book, renders its HTML, generates a read-only <code>.ipynb</code> preview per qmd chapter and copies the browser bundle and manifest into the output directory.</p>
+<pre><code class="language-bash">bun run build
+bun scripts/build-review-previews.mjs \
+  --book-dir path/to/book \
+  --static-dir path/to/book/_book
+</code></pre>
+<p>Options:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Flag</th>
+<th>Environment fallback</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--book-dir &lt;dir&gt;</code></td>
+<td><code>examples/book</code></td>
+<td>Quarto book source directory containing <code>_quarto.yml</code>.</td>
+</tr>
+<tr>
+<td><code>--static-dir &lt;dir&gt;</code></td>
+<td>book <code>output-dir</code> or <code>_book</code></td>
+<td>Output directory for review artifacts. Omit to use the Quarto book <code>output-dir</code>. If set, it must resolve inside <code>--book-dir</code> (not the book directory itself), match the Quarto <code>output-dir</code> when rendering, and contain the rendered chapter HTML; symlink escapes are rejected. Relative paths outside the book fall back to resolution inside the book.</td>
+</tr>
+<tr>
+<td><code>--repo owner/name</code></td>
+<td><code>TAHRIR_REPO</code>, then <code>GITHUB_REPOSITORY</code>, then git <code>origin</code> remote</td>
+<td>Optional target repository recorded in the manifest for handoff links and gateway submissions.</td>
+</tr>
+<tr>
+<td><code>--branch &lt;name&gt;</code></td>
+<td><code>TAHRIR_BRANCH</code>, PR base branch, GitHub event default branch, else <code>main</code></td>
+<td>Default branch recorded with the repository.</td>
+</tr>
+<tr>
+<td><code>--repo-prefix &lt;dir&gt;</code></td>
+<td><code>TAHRIR_REPO_PREFIX</code>, else path of <code>--book-dir</code> inside the git checkout</td>
+<td>Optional repository subdirectory containing the book (for example <code>examples/book</code>); prefixes manifest <code>qmdPath</code> targets so GitHub edits and submissions write to the right files.</td>
+</tr>
+<tr>
+<td><code>--review-dist &lt;file&gt;</code></td>
+<td><code>packages/review/dist/tahrir-review.js</code></td>
+<td>Built browser bundle to copy. Source maps are not published.</td>
+</tr>
+<tr>
+<td><code>--skip-book-render</code></td>
+<td>—</td>
+<td>Reuse existing book HTML and only regenerate <code>review/</code> artifacts.</td>
+</tr>
+<tr>
+<td><code>--no-execute</code></td>
+<td><code>TAHRIR_NO_EXECUTE=true</code></td>
+<td>Disable Quarto code execution. Still refused when the project declares executable hooks/filters or <code>_extensions</code> unless <code>--allow-project-hooks</code> is also set.</td>
+</tr>
+<tr>
+<td><code>--allow-project-hooks</code></td>
+<td>— (CLI only)</td>
+<td>Explicitly allow project <code>pre-render</code>/<code>post-render</code> hooks, filters and <code>_extensions</code> with <code>--no-execute</code>. Only use for books you trust. The ambient environment cannot enable this.</td>
+</tr>
+<tr>
+<td><code>--timeout-minutes &lt;n&gt;</code></td>
+<td>—</td>
+<td>Overall wall-clock budget for inspect/render/preview generation (default <code>30</code>, range 1–120).</td>
+</tr>
+</tbody>
+</table></div><p>Without <code>--no-execute</code> the builder runs Quarto normally (including code blocks); the <code>review-preview</code> GitHub Action defaults to <code>--no-execute</code>. Chapter paths are validated as a shell/URL-safe relative path subset (<code>[A-Za-z0-9._/-]</code>, no dot-prefixed/hidden segments), symlinked chapters/outputs are rejected, and duplicate slugs are made unique. Quarto receives a sanitized environment (no tokens/arbitrary env vars, platform-required Windows variables preserved, temporary files in the OS temp dir) and per-call/overall timeouts. Each rendered chapter HTML file is verified before publishing, <code>review/</code> is built in a staging directory and atomically swapped, and a missing <code>THIRD_PARTY_NOTICES</code> fails the build.</p>
+<p>The builder needs Quarto on <code>PATH</code> and writes:</p>
+<pre><code class="language-text">&lt;static-dir&gt;/review/
+  manifest.json
+  tahrir-review.js
+  THIRD_PARTY_NOTICES.txt
+  qmd/&lt;chapter&gt;.qmd         # copies of editable sources
+  preview/&lt;chapter&gt;.ipynb   # read-only generated previews
+</code></pre>
+<p>The input chapters are never modified. Generated previews are not written back into the book source.</p>
+<h3 id="preview-generation-limitation">Preview generation limitation</h3>
+<p>Quarto does not support <code>--to ipynb</code> directly inside a book project. Tahrir therefore renders a temporary standalone copy of each <code>.qmd</code> chapter with <code>quarto render chapter.qmd --to ipynb</code> and passes the book directory on Pandoc's resource path. Relative figure and media paths resolve from the book directory; project-wide includes, shortcodes and other relative data paths may still not resolve in the isolated copy. Keep previewed chapters self-contained for reliable previews.</p>
+<h2 id="2-generate-the-manifest">2. Generate the manifest</h2>
+<p>The manifest is written at <code>&lt;static-dir&gt;/review/manifest.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;bookTitle&quot;: &quot;My Book&quot;,
+  &quot;bookFolder&quot;: &quot;examples/book&quot;,
+  &quot;repo&quot;: {
+    &quot;owner&quot;: &quot;your-org&quot;,
+    &quot;name&quot;: &quot;your-book&quot;,
+    &quot;defaultBranch&quot;: &quot;main&quot;
+  },
+  &quot;chapters&quot;: [
+    {
+      &quot;id&quot;: &quot;chapter&quot;,
+      &quot;title&quot;: &quot;The review walkthrough&quot;,
+      &quot;qmdPath&quot;: &quot;chapter.qmd&quot;,
+      &quot;qmdUrl&quot;: &quot;qmd/chapter.qmd&quot;,
+      &quot;ipynbUrl&quot;: &quot;preview/chapter.ipynb&quot;,
+      &quot;htmlPath&quot;: &quot;chapter.html&quot;
+    }
+  ]
+}
+</code></pre>
+<ul>
+<li><code>chapters</code> lists top-level book chapters and appendices. Sections inside a chapter are not listed separately.</li>
+<li><code>id</code> is the slug used for drafts and chapter selection (unique; duplicates get <code>-2</code>, etc.); <code>title</code> comes from the first <code>#</code> heading in the qmd or the filename.</li>
+<li><code>qmdPath</code> is the path relative to the repository root. The gateway uses it when committing files to GitHub.</li>
+<li><code>bookFolder</code> is optional and records the book directory inside the repository (for example <code>examples/book</code>); the <strong>Run locally</strong> dialog uses it for <code>--folder</code>. The window validates manifest limits: at most 2000 chapters, unique safe relative ids/URLs/paths, titles up to 300 chars, safe repo names and Git branch names; invalid manifests fail initialization with a retry banner.</li>
+<li><code>qmdUrl</code> and <code>ipynbUrl</code> resolve relative to the manifest URL and must be safe relative paths. The window validates chapter ids/paths/URLs, repo names and branch names before loading.</li>
+<li><code>repo</code> is optional. Without it the window offers local editing and drafts only, not issue submission or automatic PRs.</li>
+<li>You can author the manifest yourself if you host the assets differently.</li>
+</ul>
+<h2 id="3-load-the-review-window-on-chapter-pages">3. Load the review window on chapter pages</h2>
+<p>Add a configuration script and the bundle to the rendered book pages. The demo uses Quarto's <code>include-after-body</code> in <code>examples/book/_quarto.yml</code> and <code>examples/book/review-loader.html</code>:</p>
+<pre><code class="language-html">&lt;script&gt;
+  window.TahrirReviewConfig = {
+    projectId: &quot;my-book&quot;,
+    title: &quot;Review: My Book&quot;,
+    manifestUrl: &quot;/review/manifest.json&quot;,
+    // Empty/omitted for static-only manual handoff:
+    gatewayUrl: window.location.origin,
+    // Optional trusted local preview endpoint; omit on a static host:
+    previewEndpoint: &quot;/api/preview&quot;,
+    labels: [&quot;review&quot;, &quot;tahrir&quot;]
+  };
+&lt;/script&gt;
+&lt;script src=&quot;/review/tahrir-review.js&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>The bundle registers the <code>&lt;tahrir-review&gt;</code> Web Component and automatically mounts it using <code>window.TahrirReviewConfig</code>. Programmatic usage is also available:</p>
+<pre><code class="language-js">window.TahrirReview.register();
+window.TahrirReview.mount({
+  projectId: &quot;my-book&quot;,
+  manifestUrl: &quot;/review/manifest.json&quot;,
+  gatewayUrl: window.location.origin,
+});
+</code></pre>
+<h3 id="configuration-reference">Configuration reference</h3>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>projectId</code></td>
+<td><code>string</code></td>
+<td>Required namespace for IndexedDB drafts. Use a stable unique value per book/project.</td>
+</tr>
+<tr>
+<td><code>manifestUrl</code></td>
+<td><code>string</code></td>
+<td>URL of the review manifest. Relative URLs resolve against the page; it must resolve to the same origin as the book page.</td>
+</tr>
+<tr>
+<td><code>gatewayUrl</code></td>
+<td><code>string | null</code></td>
+<td>Optional gateway base URL (HTTP(S), no embedded credentials). Empty/omitted gives manual handoff only. A same-origin gateway is recommended.</td>
+</tr>
+<tr>
+<td><code>previewEndpoint</code></td>
+<td><code>string | null</code></td>
+<td>Optional endpoint that accepts <code>{ &quot;qmd&quot;: &quot;...&quot; }</code> and returns an ipynb JSON document. It must be loopback HTTP(S) and match the configured gateway origin; otherwise Local Quarto is disabled. The bundled gateway exposes <code>/api/preview</code> only for trusted local Quarto rendering (<code>ENABLE_LOCAL_PREVIEW=true</code>) on localhost, and it requires a signed-in session, a matching <code>Origin</code> and <code>X-Tahrir-CSRF</code> token. Omit for static-only previews. Markdown-only edits are always rendered locally and never call this endpoint.</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td><code>string</code></td>
+<td>Optional window title. Defaults to the manifest's <code>bookTitle</code>.</td>
+</tr>
+<tr>
+<td><code>autoOpen</code></td>
+<td><code>boolean</code></td>
+<td>Open the window on load instead of waiting for the <strong>Review</strong> button.</td>
+</tr>
+<tr>
+<td><code>repo</code></td>
+<td><code>RepoConfig</code></td>
+<td>Optional override for the manifest's <code>repo</code>: <code>{ owner, name, defaultBranch? }</code>.</td>
+</tr>
+<tr>
+<td><code>feedbackRepo</code></td>
+<td><code>RepoConfig</code></td>
+<td>Optional target repository for the footer <strong>Report a problem</strong> action. Defaults to <code>mohdibntarek/tahrir</code>.</td>
+</tr>
+<tr>
+<td><code>labels</code></td>
+<td><code>string[]</code></td>
+<td>Labels for prefilled GitHub issue links.</td>
+</tr>
+</tbody>
+</table></div><p><code>window.TahrirReview.mount(config)</code> can be called after load. <code>autoOpen</code> and <code>?tahrir_review=1</code> open the window automatically.</p>
+<p>For public/static deployments, the published page only needs the single self-contained <code>review/tahrir-review.js</code> IIFE bundle. All UI dependencies (Markdown, sanitization, math, diff) are bundled into it; it does not import CDN scripts, local files, Quarto, Node modules, or any local executable. Browser previews talk to the gateway over HTTP(S); local executables are only needed for the opt-in localhost clone setup and localhost Local Quarto preview.</p>
+<h2 id="hosting-modes">Hosting modes</h2>
+<h3 id="static-hosting-no-gateway">Static hosting (no gateway)</h3>
+<p>Serve the Quarto output directory from any static host. Omit <code>gatewayUrl</code> and <code>previewEndpoint</code>.</p>
+<ul>
+<li>Reviewers edit locally, keep IndexedDB drafts and use the unified <strong>Submit as issue</strong> action to preview and open the prefilled GitHub issue form.</li>
+<li><strong>Save &amp; preview</strong> (and automatic refresh when opening the window) rebuilds the read-only preview in the browser for Markdown-only edits, preserving unchanged code cell outputs. Edited code cells are cleared and show <strong>Code not executed in this preview</strong>. No code executes in the browser.</li>
+<li>This is the zero-service deployment mode. No OAuth app or server is required.</li>
+</ul>
+<h3 id="same-origin-gateway">Same-origin gateway</h3>
+<p>Run the gateway with <code>STATIC_DIR</code> pointing at the book output, or reverse-proxy it under the same origin as the book. Set <code>gatewayUrl</code> to that origin.</p>
+<ul>
+<li>The gateway serves the static book from <code>STATIC_DIR</code> (absolute directory; dotfiles and symlink escapes are rejected) and provides <code>/auth/*</code>, <code>/api/github/*</code> and optionally <code>/api/preview</code>.</li>
+<li><strong>Submit as issue</strong> works in the footer alongside login and PR controls: it uses the gateway when signed in and falls back to the prefilled GitHub issue form otherwise.</li>
+<li>Without GitHub login credentials, login is reported as unconfigured and <strong>Submit as issue</strong> stays available as the manual fallback.</li>
+<li><code>?tahrir_manual=1</code> at the page level can force gateway-less handoff while still using static assets.</li>
+</ul>
+<h3 id="cross-origin-gateway">Cross-origin gateway</h3>
+<p>The gateway checks the page's <code>Origin</code> against <code>ALLOWED_BOOK_ORIGINS</code> and sets CORS headers for allowed origins. State-changing endpoints and <code>/api/preview</code> reject missing or disallowed <code>Origin</code> headers and require <code>X-Tahrir-CSRF</code>. Cookies are <code>SameSite=Lax</code>, so a cross-site browser setup will not send them reliably; prefer same-site hosting. Iframe isolation and the Storage Access API fallback are not implemented yet. A reverse proxy that mounts the gateway under a subpath can break the <code>/auth</code>-scoped OAuth state cookie; proxy <code>/api</code>, <code>/auth</code> and <code>/healthz</code> at the origin root (or use a same-origin static server). See <a href="/tahrir/developer/gateway/#deploying-on-a-non-localhostpublic-domain">Running the gateway</a>.</p>
+<h2 id="caching-and-deployment">Caching and deployment</h2>
+<ul>
+<li>The gateway serves files under <code>/review/</code> with <code>Cache-Control: no-cache</code>. Static hosts should use similar or versioned caching for <code>review/</code> assets because the manifest and previews change on each build.</li>
+<li>Publish the whole output directory after <code>build-review-previews.mjs</code>; the manifest references the copied qmd, ipynb and bundle files. Source maps are disabled in production builds and are not copied into review artifacts.</li>
+<li>Regenerate the manifest after changing <code>TAHRIR_REPO</code> or the target branch.</li>
+<li>Rebuilding previews overwrites <code>&lt;static-dir&gt;/review/</code> but preserves the rest of the rendered site.</li>
+<li>For GitHub repositories, use the <a href="https://github.com/mohdibntarek/tahrir/blob/main/actions/review-preview/action.yml" target="_blank" rel="noopener noreferrer"><code>review-preview</code> action<span class="sr-only"> (opens in a new tab)</span></a> or the example workflow in <a href="/tahrir/developer/github/#github-actions-preview-publishing">GitHub integration</a>.</li>
+<li>Docs publishing uses <code>DOCS_BASE_PATH</code> when set; otherwise project pages default to <code>/&lt;repo&gt;</code> while custom domains (<code>CNAME</code>) and <code>&lt;owner&gt;.github.io</code> repositories default to the site root. See <a href="/tahrir/developer/#release-and-docs-publishing">Development</a>.</li>
+</ul>
+<h2 id="optional-local-preview-endpoint">Optional local preview endpoint</h2>
+<p><code>previewEndpoint</code> makes <strong>Save &amp; preview</strong> fast for local reviewers by running Quarto on the localhost gateway. It executes code cells from the submitted qmd. Only enable <code>ENABLE_LOCAL_PREVIEW=true</code> on localhost for books you trust; the gateway refuses to start with it on a non-loopback host/public URL, requires a signed-in session + CSRF token + loopback request, and returns no raw renderer error details. Leave it off on public or multi-tenant gateways. See <a href="/tahrir/developer/gateway/#preview-security">Running the gateway</a> for security details.</p>
+</article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>

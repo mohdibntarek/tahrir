@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="User documentation — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>User documentation · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/" class="is-active" aria-current="page">User docs</a>
+      <a href="/tahrir/developer/">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="is-active" aria-current="page">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="" tabindex="-1"><article class="docs-content"><h1 id="tahrir-user-guide">Tahrir user guide</h1>
+<p>Tahrir adds a review window to a published Quarto book page. Use it to suggest corrections, open issues or propose pull requests without leaving the page. The left pane edits the chapter's <code>.qmd</code> source; the right pane shows a read-only notebook preview generated from that source. Nothing is sent to GitHub until you confirm a submission.</p>
+<h2 id="quick-start">Quick start</h2>
+<ol>
+<li>Open any page of a Tahrir-enabled book and click the floating <strong>Review</strong> button in the bottom-right corner.</li>
+<li>Edit the <code>.qmd</code> source on the left, or click a paragraph/code/output in the preview to find its source.</li>
+<li>Autosave keeps a local draft; press <strong>Save &amp; preview</strong> (or <code>Ctrl+S</code> / <code>⌘+S</code>) to refresh the read-only preview.</li>
+<li>Use <strong>Create PR</strong> / <strong>Update PR</strong> or <strong>Submit as issue</strong> in the footer, and choose <strong>Submit an issue about highlighted text</strong> from the PR/issue dropdown, to submit feedback. You always review and edit the title/body in a preview dialog before anything is sent.</li>
+</ol>
+<p><strong>Helpful links:</strong> <a href="#save-and-preview">Save and preview</a> · <a href="#local-drafts-and-resetting">Drafts and resetting</a> · <a href="#submitting-feedback">Submitting feedback</a> · <a href="#keyboard-and-accessibility">Keyboard and accessibility</a> · <a href="#troubleshooting-and-faq">Troubleshooting</a> · <a href="#troubleshooting-and-faq">Run Tahrir on localhost</a></p>
+<p><strong>On a phone or small window?</strong> Below 700 px, use the <strong>Source / Preview</strong> tabs above the panes; tapping a preview item switches back to the source pane automatically.</p>
+<h2 id="the-review-window">The review window</h2>
+<h3 id="opening-closing-and-switching-chapters">Opening, closing and switching chapters</h3>
+<ul>
+<li>Click <strong>Review</strong> to open the window. Close it with the <strong>×</strong> button, <code>Escape</code>, or a click on the backdrop.</li>
+<li>Focus returns to <strong>Review</strong> when the window closes, and the page scroll position is preserved.</li>
+<li>If the book has more than one chapter, use the chapter dropdown in the header to switch chapters. Your local drafts are kept separately per chapter.</li>
+<li>On narrow screens (below 700 px, including 320/375 px phones) a <strong>Source / Preview</strong> tab bar shows one full-height pane at a time; above that width the panes are side by side (stacked between 700 and 900 px).</li>
+</ul>
+<h3 id="layout">Layout</h3>
+<p>The window has three main areas:</p>
+<ul>
+<li><strong>Header</strong> — book title, chapter selector, GitHub account status and close button.</li>
+<li><strong>Split panes</strong> — editable qmd source on the left and read-only notebook preview on the right.</li>
+<li><strong>Footer</strong> — status message, submission result link, preview code execution mode selector, PR/issue actions, <strong>More</strong> menu, and repo/feedback links.</li>
+</ul>
+<h3 id="published-page-vs-review-window">Published page vs. review window</h3>
+<p>Tahrir does not change the published book page itself. Normal text selection and the browser's standard right-click menu continue to work on the page. Inside the review window, text selection is disabled in the read-only preview pane, while the qmd editor supports normal selection and keyboard editing.</p>
+<h2 id="editing-qmd-source">Editing qmd source</h2>
+<p>The left pane is a syntax-highlighted <code>.qmd</code> editor. It highlights Markdown headings, emphasis, links, math, fenced code chunks and supported code languages while preserving normal textarea editing, selection, copy/paste and keyboard focus navigation. <code>Tab</code> moves focus to the next control (it does not insert spaces); indent with spaces directly.</p>
+<ul>
+<li>Only the <code>.qmd</code> source is editable. The notebook preview is read-only and cannot be edited.</li>
+<li>Edits are autosaved quietly as a local draft in your browser's IndexedDB for this project and chapter. They are not written to GitHub automatically. Invalid, mismatched or drafts older than 90 days are rejected and removed.</li>
+<li>The status strip above the panes shows whether the preview matches your edits:
+<ul>
+<li><strong>Preview stale.</strong> — the local draft differs from the source used to build the preview.</li>
+<li><strong>Preview up to date</strong> — the preview matches the saved source.</li>
+</ul>
+</li>
+</ul>
+<h3 id="save-and-preview">Save and preview</h3>
+<ul>
+<li><strong>Save &amp; preview</strong>, <code>Ctrl+S</code> or <code>⌘+S</code> saves the local draft and refreshes the read-only preview.</li>
+<li><strong>Markdown-only edits</strong> rebuild the preview locally in the browser without executing code; unchanged code cells keep their existing outputs.</li>
+<li><strong>Executable code-block edits</strong> require a signed-in localhost gateway with <strong>Local Quarto</strong> selected. If <strong>No code execution</strong> is selected (the default), editing a code block immediately invalidates and removes its existing output from the preview and shows <strong>Code not executed in this preview</strong> until you sign in, explicitly choose <strong>Local Quarto</strong>, and refresh.</li>
+<li><strong>Code execution mode selector</strong> — the default is <strong>No code execution</strong>. Code blocks without outputs show <strong>Code not executed in this preview</strong> under the code block. After signing in on localhost, choose <strong>Local Quarto</strong> to opt into rendering code blocks with Quarto on the gateway machine. <strong>Local Quarto</strong> only works in the localhost setup, requires an authenticated session, and is hidden/refused on public/static deployments. Choose <strong>No code execution</strong> to return to local-only previews.</li>
+<li><strong>Auto preview</strong> — opening the review window refreshes a stale preview immediately (silently for assistive technology). While the window is open, stale previews also refresh automatically every 10 seconds; editing or pressing <strong>Save &amp; preview</strong> resets the countdown. Closing the window stops the timer.</li>
+<li>Quarto never runs inside your browser.</li>
+</ul>
+<h2 id="navigating-between-source-and-preview">Navigating between source and preview</h2>
+<p>Tahrir keeps the source and preview synchronized in both directions.</p>
+<ul>
+<li><strong>Preview → source:</strong> click prose, a heading, a code cell, an output or display math in the preview, or focus a preview cell and press <code>Enter</code> or <code>Space</code>. The best-matching qmd block opens in the editor, and the status bar reports the line range and match score. If no block matches confidently, the status bar reports <strong>Source unavailable: no match found.</strong></li>
+<li><strong>Source → preview:</strong> double-click text in the qmd editor to scroll and activate the matching preview block. A single click only moves the cursor. Selecting text in the editor also highlights the matching preview cell.</li>
+<li><strong>Section hashes:</strong> opening the page at a section/subsection URL fragment (for example <code>chapter.html#a-callout-becomes-a-blockquote</code>) navigates both the source and preview to that heading. Hash changes while the window is open follow along.</li>
+<li>Matching tolerates Markdown markup, cross-references, footnotes, emphasis, link targets and code-chunk options.</li>
+</ul>
+<h2 id="local-drafts-and-resetting">Local drafts and resetting</h2>
+<ul>
+<li>Drafts include the edited text, published base text, a thread id and submission references. They survive closing and reloading the page in the same browser profile and origin.</li>
+<li>The footer <strong>More</strong> split control has:
+<ul>
+<li><strong>Pull PR #n</strong> as the default action once a PR is cached for this page, otherwise <strong>Discard draft</strong>.</li>
+<li>An arrow menu containing both <strong>Pull PR #n</strong> (when a PR exists) and <strong>Discard draft</strong>.</li>
+</ul>
+</li>
+<li><strong>Discard draft</strong> removes the local draft for the current chapter and reloads the published source and preview.</li>
+<li><strong>Pull PR #n</strong> fetches the latest <code>.qmd</code> content from the cached PR branch, updates the editor and cached submission text, and refreshes the preview when available. If you have local edits after the last submission, it asks before replacing them.</li>
+<li>Drafts are local only: they are not a cloud backup and are not visible to other reviewers. Clearing site data removes them.</li>
+</ul>
+<h2 id="submitting-feedback">Submitting feedback</h2>
+<p>Submission controls appear in the footer. The available actions depend on whether a gateway with GitHub login is configured and on whether you have local changes or a cached PR.</p>
+<h3 id="sign-in-with-github">Sign in with GitHub</h3>
+<ol>
+<li>Click <strong>Sign in with GitHub</strong>.</li>
+<li>Authorize the GitHub OAuth app in the popup.</li>
+<li>The popup closes and the footer shows your GitHub login.</li>
+<li>Use <strong>Sign out</strong> to clear the gateway session; local drafts remain in your browser.</li>
+</ol>
+<p>If login is not configured or the gateway is unavailable, you can still edit locally and use manual issue handoff.</p>
+<h3 id="review-before-submitting">Review before submitting</h3>
+<p>Every issue or PR opens a <strong>Preview</strong> dialog inside Tahrir first. It shows:</p>
+<ul>
+<li>the action (create/update/new/stacked PR or issue), repository, branch/base and file path;</li>
+<li><strong>Title</strong> and <strong>Body</strong>, directly editable with GitHub-style Markdown syntax highlighting and no pencil buttons; not focused by default (initial focus starts on <strong>Cancel</strong> for safety; validation errors focus the offending field);</li>
+<li><strong>Source changes</strong>, an always-read-only diff. For PRs, the committed <code>.qmd</code> lines always come from the editor and cannot be changed in this dialog.</li>
+</ul>
+<p>Nothing is sent until you click <strong>Confirm &amp; submit</strong>. <strong>Cancel</strong>, the × button, the backdrop or <code>Escape</code> closes the dialog without submitting.</p>
+<h3 id="creating-and-updating-prs">Creating and updating PRs</h3>
+<ul>
+<li><strong>Create PR</strong> — creates a review branch and opens a pull request for the edited <code>.qmd</code> file. Depending on repository permissions, the gateway pushes to the upstream repository or creates/uses your fork. Reviewers without upstream write access see <strong>Create fork</strong> or a <strong>Fork: owner/repo</strong> link once their fork exists.</li>
+<li><strong>Update PR #n</strong> — after a PR has been cached for this page, subsequent edits push commits to the same PR branch. It is disabled until you make a new edit.</li>
+<li><strong>▾ PR options menu</strong> — opens additional actions next to <strong>Create PR</strong> / <strong>Update PR #n</strong>:
+<ul>
+<li><strong>Open new PR</strong> — appears once a PR is cached; opens another independent PR from the base branch instead of updating the cached PR.</li>
+<li><strong>New stacked PR</strong> — appears once a PR is cached and only for upstream/same-repository PRs; opens a PR on top of the previous review branch. Fork-based reviewers see an explanation and alternatives.</li>
+<li><strong>Submit as issue</strong> — creates a GitHub issue with the editable review title and body.</li>
+<li><strong>Submit an issue about highlighted text</strong> — creates a feedback issue quoting the currently highlighted qmd selection, with chapter, page and source line references and a <strong>What's wrong with this passage?</strong> section (no diff). This option is disabled until some qmd text is selected in the editor.</li>
+</ul>
+</li>
+<li><strong>Pull PR #n</strong> — lives in the footer <strong>More</strong> split control alongside <strong>Discard draft</strong>.</li>
+</ul>
+<p>After creating or updating a PR or issue, the footer keeps a clickable <strong>Open PR #n</strong> / <strong>Open issue #n</strong> link so you can confirm the result on GitHub. The active PR and link are restored after closing or reloading the window.</p>
+<h3 id="submitting-an-issue">Submitting an issue</h3>
+<p><strong>Submit as issue</strong> works in both modes:</p>
+<ul>
+<li>With a signed-in gateway, it creates the issue through the gateway API.</li>
+<li>Without a signed-in gateway, it opens a prefilled GitHub issue form in a new tab containing the edited title/body, review diff and configured labels.</li>
+</ul>
+<h3 id="highlighted-text-issues">Highlighted-text issues</h3>
+<p>To report a problem with a specific passage:</p>
+<ol>
+<li>Highlight text in the left qmd editor.</li>
+<li>Open the <strong>Create PR</strong> / <strong>Update PR #n</strong> split-button dropdown (or the footer issue dropdown in manual mode).</li>
+<li>Choose <strong>Submit an issue about highlighted text</strong>.</li>
+<li>Review and edit the quoted passage issue in the preview dialog, then confirm. The issue preview includes the highlighted quote, chapter, page, source file/line reference and a <strong>What's wrong with this passage?</strong> prompt.</li>
+</ol>
+<h3 id="manual-handoff">Manual handoff</h3>
+<p>When no gateway session is signed in, the footer offers <strong>Submit as issue</strong> and, in gateway-less/manual mode with a configured repository, <strong>Open qmd on GitHub</strong>. In signed-in gateway mode the footer keeps <strong>Open GitHub repo</strong> and the PR/result links. The issue preview opens a prefilled GitHub issue form; no gateway or sign-in inside the review window is required.</p>
+<h3 id="report-a-problem-with-tahrir">Report a problem with Tahrir</h3>
+<p>The footer shows <strong>Report a problem</strong> and <strong>Powered by Tahrir</strong>. <strong>Report a problem</strong> opens a prefilled GitHub issue for the Tahrir repository with page, project, book, chapter and browser context. You can edit the title and body before opening the issue.</p>
+<h2 id="keyboard-and-accessibility">Keyboard and accessibility</h2>
+<ul>
+<li><code>Ctrl+S</code> / <code>⌘+S</code> saves the local draft and refreshes the preview.</li>
+<li><code>Escape</code> closes the submission dialog, a menu, or the review window (restoring focus).</li>
+<li><code>Tab</code> moves focus normally through controls; focus is trapped inside the review window and dialogs, with background content inert/focus-guarded. Use spaces for indentation in the qmd editor.</li>
+<li>Preview cells are keyboard-focusable; <code>Enter</code>/<code>Space</code> opens their source. Menus support arrow/Home/End navigation and <code>Escape</code> returns focus to the menu button.</li>
+<li>Buttons and status messages expose labels and <code>aria-expanded</code>/<code>role</code> attributes for assistive technology; validation errors and submission results are announced, and automatic preview refreshes stay quiet.</li>
+</ul>
+<h2 id="privacy-and-security-notes">Privacy and security notes</h2>
+<ul>
+<li>Drafts and cached state live in your browser's IndexedDB on this site origin.</li>
+<li>GitHub login uses an encrypted <code>HttpOnly</code> session cookie managed by the gateway; your GitHub token is never exposed to the page JavaScript.</li>
+<li>Code blocks are not executed by default. Only choose <strong>Local Quarto</strong> on localhost when you trust the book and want code output refreshed.</li>
+<li>Published site pages are not modified by Tahrir's review UI, and Tahrir does not override the page context menu.</li>
+</ul>
+<h2 id="troubleshooting-and-faq">Troubleshooting and FAQ</h2>
+<p><strong>Preview unavailable.</strong> The chapter's <code>.ipynb</code> preview could not be loaded. You can still edit and submit; rebuild previews to restore it.</p>
+<p><strong>Preview is still stale after reload.</strong> Opening the window immediately refreshes a restored stale draft; Markdown-only edits rebuild locally, while changed code cells stay unexecuted unless you sign in and choose <strong>Local Quarto</strong> on localhost.</p>
+<p><strong>Code changes do not show output.</strong> If you are running on localhost with Quarto installed, choose <strong>Local Quarto</strong> in the dropdown. On public/static deployments only <strong>No code execution</strong> is available; code blocks show <strong>Code not executed in this preview</strong>.</p>
+<p><strong>I cannot submit a PR.</strong> You need to be signed in with GitHub through the configured gateway. If repository policy blocks forks, fork the repository on GitHub manually and retry, or use <strong>Submit as issue</strong>.</p>
+<p><strong>The highlighted-text option is disabled.</strong> Highlight some text in the left qmd editor first; the option enables only while a qmd selection exists.</p>
+<p><strong>A PR link disappeared.</strong> The active PR is cached in this browser's local draft. Check the footer result link or the configured repository; clearing site data removes the local cache.</p>
+<p><strong>My draft exists only on another browser/device.</strong> Drafts are browser-local and do not sync across devices.</p>
+<p><strong>Where do authors configure Tahrir?</strong> See <a href="/tahrir/developer/embedding/">Embedding Tahrir in a Quarto book</a>, <a href="/tahrir/developer/gateway/">Running the gateway</a> and <a href="/tahrir/developer/github/">GitHub integration</a>.</p>
+<p><strong>How do I run Tahrir on localhost?</strong> Click <strong>Run locally</strong> at the top of the review window for cross-platform (Windows, macOS, Linux) instructions with minimal dependencies (Bun, Quarto, Git; no Node/npm/Docker). The instructions automatically fill in the book repository from this page (including when the book lives in a repository subfolder) and suggest a shallow clone (<code>--depth 1</code>) for both Tahrir and the book repository. <code>local:review</code> serves the book and gateway on separate loopback ports, strips existing book scripts and uses a strict nonce CSP, strips GitHub auth env vars unless <code>--local-auth</code> is passed, never auto-reads <code>gh auth token</code>, and refuses executable Quarto project hooks/filters/<code>_extensions</code> during <code>--no-execute</code> builds unless explicitly trusted. See <a href="/tahrir/developer/github/#localhost-clone-setup-opt-in">GitHub integration</a> for all flags and environment fallbacks. <strong>Local Quarto</strong> only works in that localhost setup and requires sign-in; it runs on the gateway machine, not in the browser, and is not available on public/static deployments.</p>
+</article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>

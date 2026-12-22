@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="Running the gateway — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>Running the gateway · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/">User docs</a>
+      <a href="/tahrir/developer/" class="is-active" aria-current="location">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="is-active" aria-current="page">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="" tabindex="-1"><article class="docs-content"><h1 id="running-the-gateway">Running the gateway</h1>
+<p>The Tahrir gateway is a small stateless Bun/Hono service. It handles GitHub OAuth login, validates CSRF and origins, and performs allowlisted GitHub operations (branches, file commits, pull requests and issues). It has no database: the GitHub token stays in an encrypted <code>HttpOnly</code> cookie, and drafts remain in the reviewer's browser.</p>
+<p>It can also serve the built book statically for local demos (<code>STATIC_DIR</code>) and optionally render fresh previews with Quarto on localhost (<code>ENABLE_LOCAL_PREVIEW</code>). Static serving rejects dotfiles, path traversal and symlink escapes.</p>
+<p><strong>Quick links:</strong> <a href="#run-locally">Run locally</a> · <a href="#environment-variables">Environment variables</a> · <a href="#http-api">HTTP API</a> · <a href="#deploying-on-a-non-localhostpublic-domain">Deployment</a> · <a href="#security-model">Security model</a> · <a href="#preview-security">Preview security</a></p>
+<h2 id="create-a-github-oauth-app">Create a GitHub OAuth App</h2>
+<p>Register an OAuth App in GitHub with callback URL:</p>
+<pre><code class="language-text">${PUBLIC_GATEWAY_URL}/auth/callback
+</code></pre>
+<p>For a local demo:</p>
+<pre><code class="language-text">http://localhost:8787/auth/callback
+</code></pre>
+<p>Set the client id and secret as gateway environment variables. The default OAuth scope is <code>read:user public_repo</code>. Use <code>read:user repo</code> if reviewers must push to private allowlisted repositories.</p>
+<h2 id="run-locally">Run locally</h2>
+<p>From the repository root:</p>
+<pre><code class="language-bash">export PATH=&quot;$HOME/.bun/bin:$PATH&quot;
+bun install
+bun run build
+
+export PUBLIC_GATEWAY_URL=&quot;http://localhost:8787&quot;
+export ALLOWED_BOOK_ORIGINS=&quot;http://localhost:8787&quot;
+export ALLOWED_REPOS=&quot;your-org/your-book&quot;
+export TAHRIR_REPO=&quot;your-org/your-book&quot;
+export GITHUB_CLIENT_ID=&quot;...&quot;
+export GITHUB_CLIENT_SECRET=&quot;...&quot;
+export SESSION_SECRET=&quot;$(openssl rand -base64 32)&quot;
+export COOKIE_SECURE=false   # true behind HTTPS
+export OAUTH_SCOPE=&quot;read:user public_repo&quot;
+export STATIC_DIR=&quot;$PWD/examples/book/_book&quot;
+export ENABLE_LOCAL_PREVIEW=true   # trusted local/self-hosted use only
+
+bun run demo:build
+bun run demo:serve
+</code></pre>
+<p>Open <code>http://localhost:8787/chapter.html</code>. The page uses the same-origin gateway, so it shows <strong>Sign in with GitHub</strong> when OAuth is configured. Without OAuth credentials it shows <strong>GitHub login not configured</strong> and <strong>Submit as issue</strong> still works as the prefilled GitHub form fallback. <code>?tahrir_manual=1</code> forces gateway-less manual handoff.</p>
+<p>The server binds to <code>127.0.0.1</code> by default. <code>HOST=0.0.0.0</code> is only appropriate for an OAuth-only public deployment (it does not expose token mode or Local Quarto, which require loopback). Local demo login requires OAuth credentials or an explicitly configured token; without credentials the window reports login not configured and keeps manual issue handoff available.</p>
+<p>To run the built gateway directly (the bundle externalizes Hono/zod/node-server, so workspace dependencies must be installed with <code>bun install</code> first):</p>
+<pre><code class="language-bash">bun run build
+cd apps/gateway
+PORT=8787 PUBLIC_GATEWAY_URL=http://localhost:8787 ALLOWED_REPOS=owner/repo \
+  GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... SESSION_SECRET=... \
+  bun dist/server.js
+</code></pre>
+<h2 id="environment-variables">Environment variables</h2>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NODE_ENV</code></td>
+<td>empty</td>
+<td>Set to <code>production</code> to require a configured <code>SESSION_SECRET</code> of at least 32 characters, an HTTPS <code>PUBLIC_GATEWAY_URL</code>, and secure cookies.</td>
+</tr>
+<tr>
+<td><code>PORT</code></td>
+<td><code>8787</code></td>
+<td>HTTP port (<code>apps/gateway/src/server.ts</code>).</td>
+</tr>
+<tr>
+<td><code>HOST</code></td>
+<td><code>127.0.0.1</code></td>
+<td>Bind address (<code>apps/gateway/src/server.ts</code>).</td>
+</tr>
+<tr>
+<td><code>PUBLIC_GATEWAY_URL</code></td>
+<td><code>http://localhost:&lt;PORT&gt;</code></td>
+<td>Public origin used to build OAuth callback URLs. Must be an <code>http(s)</code> origin with no credentials, path prefix, query or hash, and must match the registered callback URL. <code>NODE_ENV=production</code> requires <code>https:</code>.</td>
+</tr>
+<tr>
+<td><code>ALLOWED_BOOK_ORIGINS</code></td>
+<td>origin of <code>PUBLIC_GATEWAY_URL</code></td>
+<td>Comma-separated page origins allowed to call the gateway and to use as OAuth return targets. Local-preview mode requires all allowed origins to be loopback.</td>
+</tr>
+<tr>
+<td><code>ALLOWED_REPOS</code></td>
+<td>empty</td>
+<td>Comma-separated <code>owner/name</code> repositories the gateway may submit to. Empty means submissions are rejected.</td>
+</tr>
+<tr>
+<td><code>GITHUB_CLIENT_ID</code></td>
+<td>empty</td>
+<td>GitHub OAuth App client id. OAuth is disabled when empty.</td>
+</tr>
+<tr>
+<td><code>GITHUB_CLIENT_SECRET</code></td>
+<td>empty</td>
+<td>GitHub OAuth App client secret.</td>
+</tr>
+<tr>
+<td><code>TAHRIR_GITHUB_TOKEN</code></td>
+<td>empty</td>
+<td>Trusted local-only token sign-in when OAuth is not configured. Anyone reaching the gateway can act as this account; refused on non-loopback hosts/public URLs and requires a same-site loopback request. Never use on a public gateway; prefer OAuth.</td>
+</tr>
+<tr>
+<td><code>OAUTH_SCOPE</code></td>
+<td><code>read:user public_repo</code></td>
+<td>Space-separated GitHub OAuth scopes.</td>
+</tr>
+<tr>
+<td><code>SESSION_SECRET</code></td>
+<td>random per process</td>
+<td>Secret used to encrypt cookies with purpose-specific keys. If set, it must be at least 32 characters (shorter values fail startup); <code>NODE_ENV=production</code> requires it. Set a stable value so sessions survive restarts and multiple instances.</td>
+</tr>
+<tr>
+<td><code>COOKIE_SECURE</code></td>
+<td><code>true</code> for HTTPS/public URLs; <code>false</code> only for loopback HTTP</td>
+<td>Session cookies are Secure by default without extra flags. Set <code>true</code>/<code>false</code> (invalid values fail startup) only to override. <code>false</code> is only appropriate for local HTTP and is rejected in production.</td>
+</tr>
+<tr>
+<td><code>SESSION_TTL_SECONDS</code></td>
+<td><code>28800</code></td>
+<td>Lifetime of the encrypted GitHub session cookie.</td>
+</tr>
+<tr>
+<td><code>STATIC_DIR</code></td>
+<td>empty</td>
+<td>Optional absolute path to a built book directory served by the gateway. Missing/invalid directories, filesystem roots, and source trees containing <code>.git</code>/<code>_quarto.yml</code> fail startup; dotfiles and symlink escapes are rejected.</td>
+</tr>
+<tr>
+<td><code>ENABLE_LOCAL_PREVIEW</code></td>
+<td><code>false</code></td>
+<td>Enable <code>POST /api/preview</code> with local Quarto rendering on localhost only. Must be exactly <code>true</code>/<code>false</code>; refused on non-loopback hosts/public URLs or with non-loopback allowed book origins.</td>
+</tr>
+<tr>
+<td><code>QUARTO_BIN</code></td>
+<td><code>quarto</code></td>
+<td>Quarto executable used by local preview rendering.</td>
+</tr>
+<tr>
+<td><code>PREVIEW_TIMEOUT_MS</code></td>
+<td><code>30000</code></td>
+<td>Timeout for a local preview render.</td>
+</tr>
+<tr>
+<td><code>RATE_LIMIT_PER_MINUTE</code></td>
+<td><code>20</code></td>
+<td>Per-login limit for gateway API requests and submissions (plus a preview-specific per-login limit), with stale-bucket eviction.</td>
+</tr>
+<tr>
+<td><code>FORK_POLL_ATTEMPTS</code></td>
+<td><code>5</code></td>
+<td>Poll attempts when waiting for a newly created fork to become usable.</td>
+</tr>
+</tbody>
+</table></div><p><code>apps/gateway/.env.example</code> contains a copyable template covering <code>HOST</code>, <code>NODE_ENV</code>, ports/origins, OAuth/token settings, cookies, rate limits, preview settings and <code>STATIC_DIR</code> (absolute path). The gateway reads process environment variables; load your own <code>.env</code> through your process manager or shell. Invalid numeric values, invalid booleans, malformed URLs/origins/repositories, path/query/hash URLs and short <code>SESSION_SECRET</code> values fail startup instead of being silently coerced; an empty <code>HOST</code> defaults to loopback <code>127.0.0.1</code>.</p>
+<h2 id="http-api">HTTP API</h2>
+<p>All JSON endpoints set <code>Cache-Control: no-store</code>. Browser requests from allowed origins receive CORS headers; preflight allows <code>Content-Type</code> and <code>X-Tahrir-CSRF</code>.</p>
+<h3 id="get-healthz"><code>GET /healthz</code></h3>
+<p>Returns gateway status without secrets:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;name&quot;: &quot;tahrir-gateway&quot;,
+  &quot;oauthConfigured&quot;: true,
+  &quot;authMode&quot;: &quot;oauth&quot;,
+  &quot;localPreview&quot;: false
+}
+</code></pre>
+<p><code>authMode</code> is <code>oauth</code>, <code>token</code> (trusted local <code>TAHRIR_GITHUB_TOKEN</code> sign-in) or <code>none</code>. <code>oauthConfigured</code> is true when either login mode is configured. <code>localPreview</code> is true only when Local Quarto is enabled on a loopback/localhost gateway; there are no remote or third-party preview providers. Health responses intentionally omit repository/origin allowlists.</p>
+<h3 id="get-authlogin"><code>GET /auth/login</code></h3>
+<p>Starts GitHub OAuth. Query parameters:</p>
+<ul>
+<li><code>mode=popup</code> or <code>mode=redirect</code> (default <code>redirect</code>). Popup mode posts a completion message to the opener and closes.</li>
+<li><code>return_to=&lt;url&gt;</code> (default first allowed origin). Must use <code>http:</code> or <code>https:</code> and belong to <code>ALLOWED_BOOK_ORIGINS</code>.</li>
+</ul>
+<p>In OAuth mode this redirects to GitHub and returns <code>503</code> if OAuth credentials are not configured. In trusted token mode (<code>TAHRIR_GITHUB_TOKEN</code> set, OAuth credentials empty), it instead reads <code>/user</code> with the server-side token, creates the encrypted session cookie immediately and completes the popup/redirect without visiting GitHub. Token sign-in requires a loopback request (loopback socket + <code>Host</code>, no proxy forwarding headers) and a same-site navigation (<code>Sec-Fetch-Site: same-site</code>/<code>same-origin</code>/<code>none</code> or an allowed <code>Origin</code>); cross-site login attempts are rejected. The token is never returned to the browser. Also see <a href="/tahrir/developer/github/">GitHub integration</a>.</p>
+<h3 id="get-authcallback"><code>GET /auth/callback</code></h3>
+<p>Validates the short-lived encrypted state cookie, rejects replayed states, exchanges the code for a GitHub token server-side, reads the GitHub user profile and sets the encrypted session cookie. Callback requests are rate-limited per client address; server-side GitHub/OAuth requests reject redirects and time out. In popup mode it returns a small completion page with a nonce-based CSP; otherwise it redirects to <code>return_to</code>. The GitHub token is never returned to JavaScript.</p>
+<h3 id="get-authsession"><code>GET /auth/session</code></h3>
+<p>Returns <code>{ &quot;authenticated&quot;: false }</code> when signed out, or:</p>
+<pre><code class="language-json">{
+  &quot;authenticated&quot;: true,
+  &quot;login&quot;: &quot;octocat&quot;,
+  &quot;name&quot;: &quot;The Octocat&quot;,
+  &quot;scopes&quot;: &quot;read:user public_repo&quot;,
+  &quot;csrfToken&quot;: &quot;...&quot;,
+  &quot;expiresAt&quot;: 1760000000000
+}
+</code></pre>
+<h3 id="post-authlogout"><code>POST /auth/logout</code></h3>
+<p>Requires the session cookie, a present allowed <code>Origin</code> and <code>X-Tahrir-CSRF</code>. Missing or disallowed <code>Origin</code> headers are rejected. Clears the session cookie and makes a best-effort GitHub token revocation request when OAuth credentials are configured. Stateless cookies copied before logout remain valid until expiry; rotate <code>SESSION_SECRET</code> to invalidate all sessions immediately.</p>
+<h3 id="get-apigithubrepositoryrepoownername"><code>GET /api/github/repository?repo=owner/name</code></h3>
+<p>Requires a signed-in session; if <code>Origin</code> is present it must be allowed. Rate-limited per login. Returns the reviewer's access for an allowlisted repository:</p>
+<pre><code class="language-json">{
+  &quot;repo&quot;: &quot;your-org/your-book&quot;,
+  &quot;canPush&quot;: false,
+  &quot;fork&quot;: { &quot;owner&quot;: &quot;octocat&quot;, &quot;repo&quot;: &quot;your-book&quot;, &quot;fullName&quot;: &quot;octocat/your-book&quot;, &quot;htmlUrl&quot;: &quot;https://github.com/octocat/your-book&quot; }
+}
+</code></pre>
+<p><code>fork</code> is <code>null</code> when the reviewer has no write access and no fork yet.</p>
+<h3 id="post-apigithubfork"><code>POST /api/github/fork</code></h3>
+<p>Requires the session cookie, present allowed <code>Origin</code> and <code>X-Tahrir-CSRF</code>. Body: <code>{ &quot;repo&quot;: &quot;owner/name&quot; }</code> (max 64 KB, read only after auth/rate checks). Creates or reuses the reviewer's fork of an allowlisted repository and returns <code>{ owner, repo, fullName, htmlUrl, created }</code>; URLs/names are normalized to GitHub. GitHub scope/policy failures return actionable guidance about <code>public_repo</code>/<code>repo</code> scopes and manual forking.</p>
+<h3 id="post-apigithubpull"><code>POST /api/github/pull</code></h3>
+<p>Requires the session cookie, present allowed <code>Origin</code> and <code>X-Tahrir-CSRF</code>. Body: <code>{ &quot;repo&quot;: &quot;owner/name&quot;, &quot;prNumber&quot;: 7, &quot;paths&quot;: [&quot;chapter.qmd&quot;] }</code> (max 64 KB, 1–10 safe <code>.qmd</code> paths, read only after auth/rate checks). Reads the pull request head branch from GitHub and returns the requested safe <code>.qmd</code> files with their content:</p>
+<pre><code class="language-json">{
+  &quot;prNumber&quot;: 7,
+  &quot;branch&quot;: &quot;review/octocat/...&quot;,
+  &quot;baseBranch&quot;: &quot;main&quot;,
+  &quot;headOwner&quot;: &quot;octocat&quot;,
+  &quot;headRepo&quot;: &quot;your-book&quot;,
+  &quot;commitSha&quot;: &quot;...&quot;,
+  &quot;files&quot;: [{ &quot;path&quot;: &quot;chapter.qmd&quot;, &quot;content&quot;: &quot;...&quot; }]
+}
+</code></pre>
+<h3 id="post-apigithubsubmissions"><code>POST /api/github/submissions</code></h3>
+<p>Requires the session cookie, a present allowed <code>Origin</code>, <code>X-Tahrir-CSRF</code> and an allowlisted <code>repo</code>. Missing <code>Origin</code> is rejected. The body is read only after auth/rate checks and capped at 12 MB; <code>title</code> is 1–256 chars, <code>body</code> max 20,000 chars, each file <code>content</code> max 1,000,000 chars, and at most 10 files. Logout/fork/pull/submission bodies are streamed with byte limits rather than buffered before authentication.</p>
+<p>Request body:</p>
+<pre><code class="language-json">{
+  &quot;repo&quot;: &quot;your-org/your-book&quot;,
+  &quot;mode&quot;: &quot;create_pr&quot;,
+  &quot;title&quot;: &quot;Review suggestion: Chapter title&quot;,
+  &quot;body&quot;: &quot;Markdown body with diff&quot;,
+  &quot;branch&quot;: &quot;review/octocat/your-org-your-book/chapter&quot;,
+  &quot;baseBranch&quot;: &quot;main&quot;,
+  &quot;files&quot;: [
+    { &quot;path&quot;: &quot;chapter.qmd&quot;, &quot;content&quot;: &quot;...&quot;, &quot;message&quot;: &quot;Optional commit message&quot; }
+  ]
+}
+</code></pre>
+<ul>
+<li><code>mode</code> is <code>create_pr</code>, <code>update_pr</code> or <code>issue</code>.</li>
+<li><code>issue</code> submissions must not include files.</li>
+<li>PR modes require at least one file. Paths must be safe relative <code>.qmd</code> paths (no absolute paths, <code>..</code>, dot-prefixed segments, <code>node_modules</code> or <code>site_libs</code>, max 10 files).</li>
+<li>Review branch names must match <code>review/&lt;login&gt;/&lt;segment&gt;/&lt;segment&gt;</code>, pass strict Git ref validation (no <code>..</code>, leading dots, <code>.lock</code>, control characters or option-like names) and belong to the signed-in login. <code>baseBranch</code> is validated the same way.</li>
+<li><code>create_pr</code> supports <code>baseBranch</code>; the gateway selects a same-repository branch or fork placement based on the reviewer's repository permissions.</li>
+<li><code>update_pr</code> additionally requires <code>prNumber</code> and <code>placement</code> (<code>upstream</code> or <code>fork</code>).</li>
+<li>Stacked PRs are created by <code>create_pr</code> with the previous review branch as <code>baseBranch</code>; GitHub itself manages the PR base chain.</li>
+</ul>
+<p>Successful response fields: <code>mode</code>, <code>owner</code>, <code>repo</code>, and depending on the operation <code>placement</code>, <code>branch</code>, <code>baseBranch</code>, <code>commitSha</code>, <code>prNumber</code>, <code>prUrl</code>, <code>issueNumber</code> and <code>issueUrl</code> (URLs normalized to <code>https://github.com/...</code>). GitHub errors are passed through with their status where available; network and unknown failures return <code>502</code>.</p>
+<h3 id="post-apipreview"><code>POST /api/preview</code></h3>
+<p>Disabled (<code>404</code>) unless trusted local Quarto rendering is enabled with <code>ENABLE_LOCAL_PREVIEW=true</code>. Request body (max 600 KB):</p>
+<pre><code class="language-json">{ &quot;qmd&quot;: &quot;# Chapter\n\n...&quot; }
+</code></pre>
+<p>Markdown-only edits in the review window are rendered locally in the browser and never call this endpoint. Only executable code-chunk edits call it, and only after the reviewer is signed in, explicitly selects <strong>Local Quarto</strong>, and the gateway is on loopback.</p>
+<p>Local preview is available only on localhost: the gateway refuses to start with <code>ENABLE_LOCAL_PREVIEW=true</code> on a non-loopback bind/public URL or non-loopback allowed book origins. Requests must come from a loopback socket (<code>remoteAddress</code>) and loopback <code>Host</code> with no proxy headers (<code>X-Forwarded-*</code>, <code>Forwarded</code>, <code>Via</code>, <code>X-Real-IP</code>, etc.), must carry a signed-in session cookie, a present allowed <code>Origin</code> and matching <code>X-Tahrir-CSRF</code>, and are rate-limited per login (up to <code>min(RATE_LIMIT_PER_MINUTE, 60)</code>/min). When enabled, it writes the qmd to an isolated temporary directory with <code>HOME</code>/<code>XDG_*</code>/<code>TMPDIR</code>/Jupyter caches redirected inside it (no project hooks/filters are loaded) and runs <code>quarto render chapter.qmd --to ipynb --quiet</code> with a timeout and hard kill deadline, byte-based output limits, notebook size limit and process cleanup. On POSIX it kills the process group; on Windows only the direct child is killed. Empty or oversized content (<code>&gt; 500000</code> chars), missing/disallowed origins, invalid content lengths and concurrent renders above two are rejected. It runs with the same OS user/filesystem/network identity as the gateway—not an OS sandbox. Renderer errors are logged server-side and returned as a generic message.</p>
+<p><strong>Public review recommendation:</strong> use prebuilt static CI previews with <strong>No code execution</strong> only. Keep <code>ENABLE_LOCAL_PREVIEW=false</code> on public gateways; Local Quarto is deliberately localhost-only.</p>
+<h3 id="deploying-on-a-non-localhostpublic-domain">Deploying on a non-localhost/public domain</h3>
+<p>For a complete step-by-step public deployment walkthrough — GitHub OAuth App creation, organization OAuth App access approval, Render web service on a free 0.1 CPU / 512 MB instance, environment variables, Cloudflare DNS, GitHub Pages custom domain and TLS, loader wiring, verification and troubleshooting — see <a href="/tahrir/developer/deployment/">Deploying Tahrir for a public book</a>.</p>
+<p>The browser library and gateway work on any HTTPS domain; nothing in the client bundle depends on localhost, Node, Quarto, or <code>node_modules</code>. A production same-site setup:</p>
+<pre><code class="language-bash">NODE_ENV=production
+HOST=0.0.0.0
+PUBLIC_GATEWAY_URL=https://book.example.com
+ALLOWED_BOOK_ORIGINS=https://book.example.com
+ALLOWED_REPOS=owner/book
+COOKIE_SECURE=true
+SESSION_SECRET=&lt;32+ random chars&gt;
+GITHUB_CLIENT_ID=...
+GITHUB_CLIENT_SECRET=...
+OAUTH_SCOPE=read:user public_repo
+ENABLE_LOCAL_PREVIEW=false
+</code></pre>
+<p>No startup guard triggers for this OAuth-only configuration: guards refuse non-loopback token sign-in and non-loopback local Quarto preview. Serve the book and gateway on the same site (reverse proxy <code>/api</code>, <code>/auth</code> and <code>/healthz</code> to the gateway at the origin root) so session cookies are first-party and HTTPS avoids mixed-content/CORS errors. <strong>Subpath proxy limitation:</strong> mounting the gateway under a path prefix such as <code>/gateway</code> can break the <code>/auth</code>-scoped OAuth state cookie and <code>PUBLIC_GATEWAY_URL</code> callback path; host the gateway at the site root or adjust the proxy/cookie paths deliberately. If the book is on a different site/domain, configure CORS via <code>ALLOWED_BOOK_ORIGINS</code> and note <code>SameSite=Lax</code> cookies will not be sent cross-site; use same-site hosting for public review.</p>
+<h2 id="security-model">Security model</h2>
+<ul>
+<li><strong>Stateless sessions:</strong> the GitHub token, login, scopes, CSRF token and expiry are sealed with AES-256-GCM in an <code>HttpOnly</code>, <code>SameSite=Lax</code> cookie. No session data is stored server-side; logout clears the cookie and attempts token revocation, but a copied cookie remains valid until expiry unless <code>SESSION_SECRET</code> is rotated.</li>
+<li><strong>OAuth state:</strong> login uses a separate short-lived encrypted state cookie with a purpose-specific encryption key and timing-safe state comparison, consumed once in memory (with callback rate limiting); session cookies use a distinct purpose key and are validated field by field.</li>
+<li><strong>CSRF and origins:</strong> state-changing endpoints and <code>/api/preview</code> require a present <code>Origin</code> matching <code>ALLOWED_BOOK_ORIGINS</code> and the session CSRF token in <code>X-Tahrir-CSRF</code>; missing or disallowed origins are rejected. Preflight requests from other origins are rejected. Browser callers verify the OAuth popup's <code>event.origin</code> and <code>event.source</code>.</li>
+<li><strong>Allowlists:</strong> submissions are restricted to <code>ALLOWED_REPOS</code>, safe <code>.qmd</code> paths and strict review/base branch names under the signed-in login. Gateway response URLs are normalized to <code>https://github.com/...</code>.</li>
+<li><strong>Clickjacking:</strong> gateway API and OAuth responses send <code>X-Frame-Options: DENY</code> and <code>frame-ancestors 'none'</code>. Static book pages served by <code>STATIC_DIR</code> send <code>frame-ancestors 'self'</code>, so only the same origin can frame the review window. A book hosted on static hosting that cannot set headers (for example GitHub Pages) does not get these headers from Tahrir; if you need that protection there, set the headers at your host or proxy.</li>
+<li><strong>Rate limiting &amp; body limits:</strong> API requests and submissions are rate-limited per GitHub login in process memory with stale-bucket eviction; request bodies are size-limited.</li>
+<li><strong>Redirects &amp; upstream timeouts:</strong> browser gateway requests and server-side GitHub/OAuth requests reject HTTP redirects (<code>redirect: 'error'</code>) and time out after 15–20 seconds; the gateway client rejects non-HTTP(S) or credentialed gateway URLs.</li>
+<li><strong>Response headers:</strong> the gateway sets <code>X-Content-Type-Options: nosniff</code> and <code>Referrer-Policy: no-referrer</code>.</li>
+<li><strong>No token exposure:</strong> the browser never receives the GitHub access token; it only gets an opaque session indicator and CSRF token.</li>
+</ul>
+<h3 id="preview-security">Preview security</h3>
+<p>Code cells in submitted qmd documents can execute arbitrary Python/R/shell code. For public review:</p>
+<ul>
+<li>Leave <code>ENABLE_LOCAL_PREVIEW=false</code> and use prebuilt static CI previews with <strong>No code execution</strong> only. There is no remote/third-party sandbox preview rendering option.</li>
+<li><code>ENABLE_LOCAL_PREVIEW=true</code> is only allowed for loopback bind, loopback <code>PUBLIC_GATEWAY_URL</code> and loopback allowed book origins; requests are additionally checked for a loopback socket/<code>Host</code> and rejected when proxy headers are present. It requires a signed-in session, CSRF token and present allowed <code>Origin</code>. It redirects <code>HOME</code>/Jupyter caches/TMP inside the temp directory, strips secret/arbitrary env vars, limits output bytes/file size, times out with a hard deadline and kills the process group on POSIX (direct child on Windows), but it runs with the gateway user's filesystem and network identity and is not an OS security boundary; only review trusted books locally, and use a disposable container/VM if stronger isolation is needed.</li>
+<li>Token sign-in is strictly loopback-only (no override flag). <code>scripts/local-review.mjs</code> does not auto-read <code>gh auth token</code> and strips auth environment variables unless <code>--local-auth</code> is passed.</li>
+</ul>
+<h3 id="current-limitations">Current limitations</h3>
+<ul>
+<li>The window calls the gateway directly from the book page. Same-site hosting or a reverse proxy is strongly preferred. Cross-site iframe isolation, Storage Access API fallback and full-page gateway fallback are not implemented.</li>
+<li><code>COOKIE_SECURE=false</code> is only appropriate for local HTTP.</li>
+<li><code>SESSION_SECRET</code> falls back to a random value per process when unset (invalidating sessions on restart and across multiple instances); <code>NODE_ENV=production</code> requires a stable secret of at least 32 characters, and shorter configured values fail startup.</li>
+<li>A reverse proxy that places the gateway under a subpath (for example <code>/gateway</code>) can break the <code>/auth</code>-scoped OAuth state cookie; use an origin-root proxy or same-origin static serving.</li>
+<li>PR stacking uses base-branch chaining, not a separate GitHub Stacks API registration.</li>
+<li>GitHub App service workers and webhook synchronization are not included. See <a href="/tahrir/developer/github/">GitHub integration</a> for the included Actions workflows and manual issue handoff.</li>
+</ul>
+</article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>

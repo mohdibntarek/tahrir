@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="GitHub integration — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>GitHub integration · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/">User docs</a>
+      <a href="/tahrir/developer/" class="is-active" aria-current="location">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="is-active" aria-current="page">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="" tabindex="-1"><article class="docs-content"><h1 id="github-integration">GitHub integration</h1>
+<p>Tahrir supports GitHub in three complementary ways:</p>
+<ol>
+<li><strong>Gateway login and automatic review PRs/issues</strong> — reviewers sign in with GitHub and create, update or stack pull requests or submit issues from the review window.</li>
+<li><strong>Zero-service handoff + Actions</strong> — a static book opens a prefilled GitHub issue; maintainers apply accepted suggestions manually from the issue, and GitHub Actions can render and publish read-only review previews.</li>
+<li><strong>GitHub Actions preview publishing</strong> — a reusable action renders the Quarto book and its read-only review artifacts in CI without executing code by default.</li>
+</ol>
+<p>The gateway remains stateless and never stores drafts. <strong>Submit as issue</strong> falls back to the prefilled GitHub issue form when login is unavailable, so the issue path stays available alongside automatic PRs.</p>
+<p><strong>Quick links:</strong> <a href="#localhost-clone-setup-opt-in">Localhost clone setup</a> · <a href="#gateway-login-and-automatic-prs">OAuth gateway</a> · <a href="#trusted-token-mode-local-single-user">Token mode</a> · <a href="#ci-routing-for-docs-only-prs">CI routing</a> · <a href="#github-actions-preview-publishing">Preview-publishing Actions</a></p>
+<h2 id="localhost-clone-setup-opt-in">Localhost clone setup (opt-in)</h2>
+<p>For a fully local review of a public repository on <strong>Windows, macOS or Linux</strong>, install Bun 1.3+, Quarto and Git (no Node.js, npm or Docker required). Install the runtime used by the book (for example Python 3 + <code>python3 -m pip install -r requirements-demo.txt</code> for the demo book) before opting into code execution. Clone Tahrir first and install its dependencies, then run from the Tahrir repository root in PowerShell, Windows Terminal/CMD or a Unix shell:</p>
+<pre><code class="language-bash">git clone --depth 1 https://github.com/mohdibntarek/tahrir.git
+cd tahrir
+bun install
+bun run local:review -- --repo owner/name [--folder path/to/book]
+</code></pre>
+<p>In-window GitHub sign-in is opt-in and disabled by default: export <code>TAHRIR_GITHUB_TOKEN</code> or GitHub OAuth credentials and pass <code>--local-auth</code>; manual issue handoff works without it. Only use <code>--local-auth</code> with books you trust. The local book server strips all existing scripts from built HTML, injects only the nonce-tagged Tahrir bundle, and enforces a strict CSP (scripts require the per-run nonce; connections are limited to the book and gateway loopback origins). Still, only review repositories you trust, especially with <code>--local-execution</code>.</p>
+<p>The command shallow-clones (or updates with a shallow fetch, verifying the cached clone's origin matches) the repository into <code>~/.cache/tahrir/</code>, builds the Quarto book and review artifacts, injects the standalone <code>/review/tahrir-review.js</code> bundle into the built HTML, and serves the book on <code>http://localhost:8787</code> with the gateway on a separate loopback origin, <code>http://localhost:8788</code> (override with <code>--gateway-port</code>). <strong>Local code execution is off by default</strong>: the book is built with <code>quarto render --no-execute</code>, previews render locally in the browser without executing code blocks, and the default code execution mode is <strong>No code execution</strong>. The builder refuses <code>--no-execute</code> when the Quarto project declares <code>pre-render</code>/<code>post-render</code> hooks, filters, or an <code>_extensions</code> directory unless <code>--allow-project-hooks</code> is passed—only allow those for books you trust. Passing <code>--local-execution</code> explicitly opts in to running code blocks locally (install the book's Python/R/Julia runtime if needed); <strong>Local Quarto</strong> then appears in the code execution mode selector, still not selected by default and still requiring signed-in <code>--local-auth</code> access. Public/static deployments do not need this script or any local dependency: the published page only loads the self-contained browser bundle and talks to the gateway over HTTPS. <strong>Local Quarto only works in this localhost setup</strong> where Quarto runs on the gateway machine; it never runs in the browser and is not available on public/static deployments.</p>
+<p><code>local:review</code> options and environment fallbacks:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Option</th>
+<th>Env fallback</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--repo owner/name</code></td>
+<td><code>GITHUB_REPOSITORY</code></td>
+<td>Required public GitHub repository to clone.</td>
+</tr>
+<tr>
+<td><code>--folder path</code></td>
+<td>—</td>
+<td>Optional book subdirectory; otherwise a single Quarto book is auto-detected (pass <code>--folder</code> when multiple exist). Only safe relative paths without shell/URL special characters are accepted.</td>
+</tr>
+<tr>
+<td><code>--branch name</code></td>
+<td><code>TAHRIR_BRANCH</code></td>
+<td>Branch to clone (default <code>main</code>); validated as a Git ref.</td>
+</tr>
+<tr>
+<td><code>--port n</code></td>
+<td>—</td>
+<td>Book origin port (default <code>8787</code>; 1–65534).</td>
+</tr>
+<tr>
+<td><code>--gateway-port n</code></td>
+<td>—</td>
+<td>Gateway port (default <code>port + 1</code>; must differ from <code>--port</code>).</td>
+</tr>
+<tr>
+<td><code>--repo-dir path</code></td>
+<td>—</td>
+<td>Cache/clone directory (default <code>~/.cache/tahrir/&lt;owner-name&gt;</code>); existing clones must match <code>--repo</code>.</td>
+</tr>
+<tr>
+<td><code>--local-execution</code></td>
+<td><code>TAHRIR_LOCAL_EXECUTION=true</code></td>
+<td>Allow Quarto code-block execution and enable the Local Quarto endpoint (localhost only).</td>
+</tr>
+<tr>
+<td><code>--local-auth</code></td>
+<td><code>TAHRIR_LOCAL_AUTH=true</code></td>
+<td>Pass ambient GitHub token/OAuth env vars to the local gateway for in-window sign-in.</td>
+</tr>
+<tr>
+<td><code>--no-build</code></td>
+<td>—</td>
+<td>Reuse existing HTML/review artifacts; the manifest must match repo/branch/folder and assets.</td>
+</tr>
+<tr>
+<td><code>--no-open</code></td>
+<td>—</td>
+<td>Do not open the browser automatically.</td>
+</tr>
+</tbody>
+</table></div><h2 id="gateway-login-and-automatic-prs">Gateway login and automatic PRs</h2>
+<h3 id="oauth-app-mode-multi-user">OAuth App mode (multi-user)</h3>
+<p>Register a GitHub OAuth App with callback URL <code>${PUBLIC_GATEWAY_URL}/auth/callback</code>, then configure:</p>
+<pre><code class="language-bash">export GITHUB_CLIENT_ID=&quot;...&quot;
+export GITHUB_CLIENT_SECRET=&quot;...&quot;
+export SESSION_SECRET=&quot;$(openssl rand -base64 32)&quot;
+export PUBLIC_GATEWAY_URL=&quot;http://localhost:8787&quot;
+export ALLOWED_BOOK_ORIGINS=&quot;http://localhost:8787&quot;
+export ALLOWED_REPOS=&quot;your-org/your-book&quot;
+export TAHRIR_REPO=&quot;your-org/your-book&quot;
+export COOKIE_SECURE=false   # true behind HTTPS
+export OAUTH_SCOPE=&quot;read:user public_repo&quot;
+</code></pre>
+<p>When the book page points at this gateway, <strong>Sign in with GitHub</strong> opens the OAuth popup. The GitHub token is exchanged server-side and kept only in an encrypted <code>HttpOnly</code> cookie. The window offers <strong>Create PR</strong>, <strong>Submit as issue</strong> and <strong>Submit an issue about highlighted text</strong> (enabled when qmd source text is selected). Once a PR is cached, <strong>Update PR #n</strong> appears, the PR dropdown adds <strong>Open new PR</strong> and <strong>New stacked PR</strong> (upstream-placement PRs only), and <strong>Pull PR #n</strong> becomes the default action of the footer <strong>More</strong> split control alongside <strong>Discard draft</strong>.</p>
+<p>Reviewers with write access push review branches to the upstream repository. Reviewers without write access get a fork automatically, can also click a dedicated <strong>Create fork</strong> button (or open an existing fork link), push the branch there and open a fork-based PR; stacked PRs are shown behind the arrow menu with an explanation of the upstream-write requirement and alternatives. Submission errors are displayed in the preview dialog and footer with scope guidance (<code>public_repo</code> for public repositories, <code>repo</code> for private repositories) and fork-policy/manual fallback instructions. File paths are limited to safe <code>.qmd</code> paths and branches must match <code>review/&lt;login&gt;/...</code>.</p>
+<p>See <a href="/tahrir/developer/gateway/">Running the gateway</a> for the full environment reference, HTTP API and security model.</p>
+<h3 id="trusted-token-mode-local-single-user">Trusted token mode (local / single-user)</h3>
+<p>If you do not want to register an OAuth App for a trusted local or self-hosted instance, set a server-side GitHub token instead:</p>
+<pre><code class="language-bash">export TAHRIR_GITHUB_TOKEN=&quot;$(gh auth token)&quot;
+# leave GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET unset
+</code></pre>
+<p>The gateway's <code>/auth/login</code> then signs the popup in as the token owner without an OAuth redirect. <code>/healthz</code> reports <code>authMode: &quot;token&quot;</code>. The token still stays server-side inside the encrypted session cookie and is never sent to the browser. Token sign-in is strictly loopback-only: the server refuses token-only mode on a non-loopback host or public URL (there is no unsafe override), <code>/auth/login</code> requires a loopback request and same-site navigation, and <code>scripts/local-review.mjs</code> strips auth env vars unless <code>--local-auth</code> is passed and never reads <code>gh auth token</code> automatically.</p>
+<blockquote>
+<p><strong>Security:</strong> anyone who can reach a gateway in token mode can act as the token owner. Use it only on a trusted local/self-hosted deployment, never on a public or multi-tenant gateway. Prefer OAuth for shared deployments.</p>
+</blockquote>
+<h2 id="repository-metadata-in-the-manifest">Repository metadata in the manifest</h2>
+<p>The preview builder records the target repository in <code>review/manifest.json</code>. Resolution order:</p>
+<pre><code class="language-text">--repo owner/name
+TAHRIR_REPO
+GITHUB_REPOSITORY        # set automatically in GitHub Actions
+git remote origin         # local checkout fallback
+</code></pre>
+<p>The book folder is detected automatically from the local git checkout: if the Quarto book lives in <code>docs/book</code> inside the repository, manifest <code>qmdPath</code> entries are prefixed with <code>docs/book</code>. Override with <code>--repo-prefix</code> / <code>TAHRIR_REPO_PREFIX</code> or the <code>repo-prefix</code> action input when needed. For example, this repository's demo book lives in <code>examples/book</code>, so submissions edit <code>examples/book/chapter.qmd</code> in <code>mohdibntarek/tahrir</code>.</p>
+<p>The default branch is resolved from <code>--branch</code>, then <code>TAHRIR_BRANCH</code>, then the pull-request base branch (<code>GITHUB_BASE_REF</code>), then <code>repository.default_branch</code> in the GitHub event payload, and finally <code>main</code>; branch names are validated as safe Git refs. The manifest is used for prefilled issue links and gateway submissions.</p>
+<h2 id="ci-routing-for-docs-only-prs">CI routing for docs-only PRs</h2>
+<p>By default, docs-only pull requests skip the full code CI job while the lightweight <strong>docs build/test</strong> job and the <strong>Quarto book build</strong> job still run. Configure which changed paths are considered docs-only in standard places:</p>
+<ul>
+<li>In <code>_quarto.yml</code> for a Quarto book repo:<pre><code class="language-yaml">tahrir:
+  ci:
+    docs-only:
+      - docs/**
+      - README.md
+      - CHANGELOG.md
+      - LICENSE
+      - &quot;**/*.md&quot;
+</code></pre>
+</li>
+<li>Or in <code>.github/tahrir.yml</code> (or <code>.github/tahrir.yaml</code> / <code>.github/tahrir.json</code>) for repositories without a root <code>_quarto.yml</code>:<pre><code class="language-yaml">ci:
+  docs-only:
+    - docs/**
+    - README.md
+    - &quot;**/*.md&quot;
+</code></pre>
+</li>
+</ul>
+<p>Defaults match <code>docs/**</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, <code>LICENSE</code> and <code>**/*.md</code> when no configuration file is present. A PR is docs-only when <strong>every</strong> changed file matches the patterns; pushes with no detected changed files run full CI. Routing/CI configuration files (<code>_quarto.yml</code>, <code>_quarto.yaml</code>, <code>.github/tahrir.*</code>, <code>.github/workflows/**</code>, <code>actions/**</code>, <code>scripts/ci-plan.mjs</code>) are always classified as code so a PR cannot edit its own docs-only rules to skip code CI. The classifier supports <code>*</code>, <code>**</code>, and <code>?</code> globs (no gitignore negation/character classes) and rejects a non-array <code>docs-only</code> config value.</p>
+<p>Use the reusable <a href="https://github.com/mohdibntarek/tahrir/blob/main/actions/ci-plan/action.yml" target="_blank" rel="noopener noreferrer"><code>ci-plan</code> action<span class="sr-only"> (opens in a new tab)</span></a> in a workflow with separate code and book jobs. Pin third-party actions and the Tahrir action to reviewed commit SHAs or release tags rather than moving branches:</p>
+<pre><code class="language-yaml">jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs-only: ${{ steps.plan.outputs.docs-only }}
+      run-code: ${{ steps.plan.outputs.run-code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        uses: mohdibntarek/tahrir/actions/ci-plan@v0.1.2
+        with:
+          book-dir: .   # auto-detects _quarto.yml or .github/tahrir.yml
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.run-code != 'false'
+    runs-on: ubuntu-latest
+    steps:
+      # full code tests/typecheck/build here
+
+  book:
+    name: Quarto book build
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Quarto book build + review previews here
+</code></pre>
+<p>For docs-only PRs, <code>changes</code> sets <code>docs-only=true</code> and <code>run-code=false</code>; the code <code>test</code> job is skipped, while the lightweight <code>docs</code> job (documentation build + docs tests) and the <code>book</code> job still run. When code or <code>.qmd</code> files change, all jobs run. The repository's own CI (<code>.github/workflows/ci.yml</code>) uses this routing; its book job is named <strong>Quarto book build</strong>.</p>
+<p>The action supports explicit <code>config</code>, <code>book-dir</code>, <code>base-ref</code> and <code>head-ref</code> inputs and outputs <code>docs-only</code>, <code>run-code</code>, <code>changed-count</code> and <code>code-files</code>. The classifier script is <a href="https://github.com/mohdibntarek/tahrir/blob/main/scripts/ci-plan.mjs" target="_blank" rel="noopener noreferrer"><code>scripts/ci-plan.mjs</code><span class="sr-only"> (opens in a new tab)</span></a> and can be run locally:</p>
+<pre><code class="language-bash">bun scripts/ci-plan.mjs --config examples/book/_quarto.yml \
+  --files &quot;docs/github.md,README.md&quot; --json
+</code></pre>
+<h2 id="github-actions-preview-publishing">GitHub Actions: preview publishing</h2>
+<p>Use the composite action from this repository in your book repository:</p>
+<pre><code class="language-yaml">name: Build book and Tahrir review previews
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Install your book's Python/R/language dependencies first.
+      - name: Build Tahrir review previews
+        id: tahrir
+        uses: mohdibntarek/tahrir/actions/review-preview@v0.1.2
+        with:
+          book-dir: .
+          # Omit static-dir to use the Quarto book output-dir.
+          # Code execution is disabled by default; opt in only for trusted branches.
+      - name: Upload built book and review artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: book-preview
+          path: ${{ steps.tahrir.outputs.static-dir }}
+</code></pre>
+<p>The action:</p>
+<ul>
+<li>sets up Bun and Quarto (pinned action revisions/dependencies);</li>
+<li>builds <code>@tahrir/review</code> from the Tahrir repository revision referenced by the action;</li>
+<li>runs <code>scripts/build-review-previews.mjs</code> against your book with a sanitized environment (no workflow secrets/tokens passed to Quarto) and an overall wall-clock timeout;</li>
+<li>renders with <code>--no-execute</code> by default and refuses projects with executable hooks/filters (or <code>_extensions</code>) unless <code>allow-project-hooks: true</code>;</li>
+<li>writes rendered HTML, <code>review/manifest.json</code>, qmd copies, read-only <code>.ipynb</code> previews, the browser bundle and <code>THIRD_PARTY_NOTICES.txt</code> into <code>static-dir</code> (no source maps).</li>
+</ul>
+<p>Inputs: <code>book-dir</code> (default <code>.</code>), <code>static-dir</code> (default empty = Quarto book <code>output-dir</code>; if set, relative paths resolve inside <code>book-dir</code> and must match the rendered <code>output-dir</code> unless <code>skip-book-render: true</code>), <code>repo</code> (defaults to <code>GITHUB_REPOSITORY</code>), <code>branch</code>, <code>repo-prefix</code>, <code>skip-book-render</code> (<code>true</code>/<code>false</code>, default <code>false</code>), <code>execute-code</code> (<code>true</code>/<code>false</code>, default <code>false</code>), <code>allow-project-hooks</code> (<code>true</code>/<code>false</code>, default <code>false</code>), <code>timeout-minutes</code> (default <code>15</code>, builder maximum 120), <code>bun-version</code> (default <code>1.3.11</code>). Output: <code>static-dir</code> (resolved built output path). The builder validates rendered HTML files exist and swaps <code>review/</code> atomically only after success, preserving the previous artifacts on failure.</p>
+<p><strong>Untrusted pull requests:</strong> the default no-execute render still processes untrusted Markdown/Quarto documents in the runner. Run PR preview jobs without repository secrets, with <code>permissions: contents: read</code>, and do not enable <code>execute-code</code> or <code>allow-project-hooks</code> for fork PRs. For stronger isolation, render in a separate job/container or only publish previews after merge.</p>
+<p>To deploy the built book to GitHub Pages, adapt the workflow to upload the output directory with <code>actions/upload-pages-artifact</code> and deploy with <code>actions/deploy-pages</code> in a job with <code>pages: write</code> and <code>id-token: write</code>. The resulting static site uses manual handoff unless you also host the gateway same-origin.</p>
+<p>A copyable workflow is in <a href="https://github.com/mohdibntarek/tahrir/blob/main/examples/github/review-book.yml" target="_blank" rel="noopener noreferrer"><code>examples/github/review-book.yml</code><span class="sr-only"> (opens in a new tab)</span></a>. The repository's own CI (<code>.github/workflows/ci.yml</code>) runs typecheck, tests, docs build, build, demo build and the browser E2E smoke test.</p>
+<h2 id="manual-issue-handoff-on-static-books">Manual issue handoff on static books</h2>
+<p>Without a gateway session, <strong>Submit as issue</strong> previews the issue and opens a prefilled GitHub issue form containing the suggestion diff. Any reader with a GitHub account can do this on a static published book—there is no gateway, OAuth setup, token or forking required from the reader.</p>
+<p>Maintainers apply suggestions manually by editing the <code>.qmd</code> file from the issue; there is no automatic issue-to-PR workflow in this repository. For direct in-window login and automatic PR creation, deploy the gateway described in <a href="/tahrir/developer/gateway/">Running the gateway</a>.</p>
+<h2 id="what-is-not-included">What is not included</h2>
+<ul>
+<li>No GitHub App is created automatically; service-originated issue synchronization and webhook workers are not implemented yet.</li>
+<li>Native GitHub Stacks API registration beyond pull-request base chaining is not implemented.</li>
+<li>The gateway's OAuth flow is designed for a same-site deployment; cross-site iframe isolation, Storage Access API fallback and a full-page gateway app are not implemented yet.</li>
+</ul>
+</article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>

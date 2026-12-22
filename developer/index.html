@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b7a5a">
+  <meta name="description" content="Developer documentation — Tahrir, a local-first review window for Quarto books and static publications.">
+  <title>Developer documentation · Tahrir</title>
+  <link rel="stylesheet" href="/tahrir/assets/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a class="site-brand" href="/tahrir/"><span class="site-brand-dot" aria-hidden="true"></span>Tahrir</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/tahrir/user/">User docs</a>
+      <a href="/tahrir/developer/" class="is-active" aria-current="page">Developer docs</a>
+      <a class="external" href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        <div class="sidebar-section">
+          <p class="sidebar-heading">User documentation</p>
+          <a href="/tahrir/user/" class="">User documentation</a>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading">Developer documentation</p>
+          <a href="/tahrir/developer/" class="is-active" aria-current="page">Developer documentation</a>
+          <a href="/tahrir/developer/embedding/" class="">Embedding in a Quarto book</a>
+          <a href="/tahrir/developer/gateway/" class="">Running the gateway</a>
+          <a href="/tahrir/developer/github/" class="">GitHub integration</a>
+          <a href="/tahrir/developer/deployment/" class="">Deploying Tahrir</a>
+        </div>
+        <div class="sidebar-note">
+          Tahrir is MIT-licensed. <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">View source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
+        </div>
+      </nav>
+    </aside>
+    <main id="main-content" class="" tabindex="-1"><article class="docs-content"><h1 id="development">Development</h1>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li>Bun 1.3 or newer (this workspace pins <code>bun@1.3.11</code>). In some environments Bun is at <code>~/.bun/bin/bun</code>:<pre><code class="language-bash">export PATH=&quot;$HOME/.bun/bin:$PATH&quot;
+</code></pre>
+</li>
+<li>Git for repository/CI tooling and <code>local:review</code>.</li>
+<li>Quarto on <code>PATH</code> for building demo previews and local preview rendering.</li>
+<li>Python 3 with the hashed demo lock (<code>python3 -m pip install --require-hashes -r requirements-demo.txt</code>; regenerate with <code>uv pip compile requirements-demo.in --generate-hashes --python-version 3.12 -o requirements-demo.txt</code>; use your own book's runtime for other books).</li>
+<li>Google Chrome/Chromium at <code>/usr/bin/google-chrome</code>, or set <code>CHROME_PATH</code>, for the browser E2E smoke test. If Chrome is not installed, run <code>./node_modules/.bin/playwright-core install chromium</code> to fetch the Playwright-pinned Chromium.</li>
+</ul>
+<h2 id="setup-and-scripts">Setup and scripts</h2>
+<pre><code class="language-bash">bun install
+bun run test        # Vitest unit, DOM, storage, gateway tests
+bun run typecheck   # strict TypeScript for review + gateway
+bun run build       # build browser bundle + gateway
+bun run demo:build  # render demo book + review previews
+bun run demo:serve  # cross-platform local gateway + static demo on http://localhost:8787
+bun run e2e         # real-browser smoke test (starts its own gateway/static server)
+bun run docs:build  # build docs into .docs-site (default root base path; use DOCS_BASE_PATH for project Pages)
+bun run docs:serve  # rebuild and preview docs at http://localhost:4173 (base path '')
+bun run docs:publish # clean-tree, lease-checked publish to the gh-pages branch
+</code></pre>
+<p>Individual workspace scripts can be run with <code>bun run --filter '@tahrir/review' &lt;script&gt;</code> or <code>bun run --filter '@tahrir/gateway' &lt;script&gt;</code>. Run Vite/Vitest from the repository root or workspace directory as configured.</p>
+<p><code>demo:serve</code> uses <code>scripts/demo-serve.mjs</code> so the same command works on POSIX shells and Windows. It sets <code>STATIC_DIR</code>, <code>PUBLIC_GATEWAY_URL</code>, <code>ALLOWED_BOOK_ORIGINS</code> and <code>ENABLE_LOCAL_PREVIEW=true</code> on loopback without overriding the gateway's secure-cookie inference; Local Quarto still requires signing in with configured OAuth/token credentials. The demo uses the same-origin gateway by default; add <code>?tahrir_manual=1</code> to force pure manual handoff.</p>
+<h2 id="source-layout">Source layout</h2>
+<pre><code class="language-text">packages/review/        Embeddable browser library + Web Component
+  src/component.ts      Custom element wrapper mounting the Vue app into Shadow DOM
+  src/ReviewWindow.vue  Vue single-file component: review UI, state, sync, previews, submissions
+  src/qmd-highlight.ts  qmd Markdown/fenced-code syntax highlighting
+  src/fuzzy.ts          qmd block parser + fuzzy cell→qmd matching
+  src/ipynb.ts          Read-only ipynb rendering, sanitization and TeX-to-MathML
+  src/markdown-preview.ts Markdown-only preview updates without executing code
+  src/storage.ts        IndexedDB drafts
+  src/handoff.ts        GitHub issue URLs, edit URLs, diffs and review payloads
+  src/gateway.ts        Browser gateway client (session, CSRF, submissions, popup login)
+  src/styles.ts         Shadow DOM styles (responsive, forced-colors, reduced-motion)
+  src/types.ts          Public configuration, manifest, draft, notebook and Vue API types
+  src/index.ts          Public package exports and auto-mount bootstrapping
+  src/shims-vue.d.ts    TypeScript shim for .vue imports
+  test/                 Vitest suites for fuzzy matching, markdown preview, ipynb, storage, handoff, component
+apps/gateway/           Stateless Hono gateway
+  src/app.ts            Routes, OAuth, CSRF/origin checks, allowlists, preview endpoint
+  src/github.ts         GitHub REST operations: fork, branch, commit, PR, issue
+  src/crypto.ts         AES-256-GCM cookie sealing and tokens
+  src/config.ts         Environment configuration loading
+  src/preview.ts        Trusted local Quarto preview renderer
+  src/server.ts         HTTP entry point and optional static file server
+  test/app.test.ts      OAuth, gateway, submission and security tests with mocked GitHub
+examples/book/          Quarto demo book fixture (welcome, walkthrough, analysis, math)
+examples/github/        Example workflow for preview publishing
+actions/ci-plan/                Composite action: docs-only CI routing
+actions/review-preview/         Composite action: build book + review artifacts (no-execute default)
+scripts/ci-plan.mjs                 Docs-only CI change classifier
+scripts/build-review-previews.mjs  Static preview builder for any Quarto book
+scripts/local-review.mjs           Localhost clone/build/book+gateway server setup
+scripts/build-docs.mjs             Markdown docs site generator + link/anchor validation
+scripts/docs.css                   Docs site styles
+scripts/serve-docs.mjs             Local docs preview server (rebuilds with basePath '')
+scripts/publish-docs.mjs           Lease-checked gh-pages publisher (clean tree, preserves CNAME)
+scripts/demo-serve.mjs             Cross-platform local demo server launcher
+tests/e2e/demo.mjs      Headless Chrome demo smoke test
+tests/unit/             Vitest tests for repository tooling scripts and docs generator
+.github/workflows/ci.yml  Typecheck, tests, docs build, build, demo build and browser E2E in CI
+docs/                   User, embedding, gateway, GitHub and development documentation
+CHANGELOG.md            Release history
+THIRD_PARTY_NOTICES     Bundled third-party dependency notices
+</code></pre>
+<h2 id="testing-approach">Testing approach</h2>
+<ul>
+<li><strong>Unit and DOM tests</strong> use Vitest with <code>@vitejs/plugin-vue</code>, jsdom and <code>fake-indexeddb</code>. They cover fuzzy matching, block parsing, notebook rendering and sanitization, math rendering, IndexedDB storage, handoff payloads, component behavior, gateway behavior, scripts and documentation builds.</li>
+<li><strong>Gateway tests</strong> inject a mock <code>fetch</code> and fake sleep/timers so OAuth and GitHub flows run without live credentials or network access. Live GitHub OAuth and real PR creation are not exercised by automated tests.</li>
+<li><strong>E2E</strong> starts the built gateway on a test port with the static demo book, launches local Chrome through Playwright Core and checks opening/closing, read-only preview, syntax highlighting, click-to-source, local stale drafts, reload persistence, <code>Ctrl+S</code> markdown-only preview refresh, unified and highlighted-text issue submission previews/cancel, chapter switching, section hash navigation and the math page. It writes a screenshot to <code>examples/book/_book/review-window.png</code>.</li>
+<li><strong>CI routing</strong> in <code>.github/workflows/ci.yml</code> runs <code>actions/ci-plan</code> to classify changed files. Docs-only PRs skip the <strong>Code CI</strong> job while the lightweight <strong>docs</strong> job (docs build + docs tests) and the <strong>Quarto book build</strong> job still run; configure docs-only patterns in <code>.github/tahrir.yml</code> or <code>_quarto.yml</code> as documented in <a href="/tahrir/developer/github/#ci-routing-for-docs-only-prs">GitHub integration</a>.</li>
+<li>Keep new UI behavior covered by component tests; new gateway routes or security checks belong in <code>apps/gateway/test/app.test.ts</code>.</li>
+</ul>
+<h2 id="manual-demo-checks">Manual demo checks</h2>
+<p>After <code>bun run demo:build &amp;&amp; bun run demo:serve</code>:</p>
+<ol>
+<li>Open <code>http://localhost:8787/chapter.html</code> and click <strong>Review</strong>.</li>
+<li>Edit source and confirm the yellow <strong>Preview stale.</strong> banner and stale editor info.</li>
+<li>Press <code>Ctrl+S</code> / <code>⌘+S</code> and confirm the green <strong>Preview up to date</strong> banner and refreshed preview.</li>
+<li>Click preview prose and confirm the matching qmd block is selected in the editor.</li>
+<li>Open <code>math.html</code> and confirm inline/display equations render and clicking an equation selects its TeX source.</li>
+<li>Reload and confirm the draft returns; use the footer <strong>More ▾</strong> split control to discard it (or pull a cached PR).</li>
+<li>Check <code>?tahrir_manual=1</code> shows the unified <strong>Submit as issue</strong> fallback without gateway calls.</li>
+<li>With OAuth credentials configured, sign in and exercise <strong>Create PR</strong>, <strong>Submit as issue</strong> and <strong>Submit an issue about highlighted text</strong> against a test repository.</li>
+</ol>
+<h2 id="release-and-docs-publishing">Release and docs publishing</h2>
+<ol>
+<li>Update package versions (<code>package.json</code>, <code>packages/review/package.json</code>, <code>apps/gateway/package.json</code>), <code>CHANGELOG.md</code>, and the pinned Tahrir action commit SHAs in <code>examples/github/review-book.yml</code> and <code>docs/github.md</code>.</li>
+<li>Run <code>bun run typecheck</code>, <code>bun run test</code>, <code>bun run build</code>, <code>bun run demo:build</code>, <code>bun run e2e</code> and <code>DOCS_BASE_PATH=/&lt;repo&gt; bun run docs:build</code>.
+Also run <code>bun audit</code> and resolve any advisories before tagging; it must report no vulnerabilities.</li>
+<li>Commit on <code>main</code>, then run <code>bun run docs:publish</code> from a clean working tree. The publisher requires Git identity config, verifies the remote branch SHA with <code>--force-with-lease</code>, preserves a <code>CNAME</code> from the existing <code>gh-pages</code> branch, and refuses dirty trees or non-GitHub origins.
+<ul>
+<li><code>DOCS_BASE_PATH</code> overrides the generated base path (for example <code>/tahrir</code>).</li>
+<li>Without an override, project sites use <code>/&lt;repo&gt;</code>; if the existing <code>gh-pages</code> branch has a <code>CNAME</code>, or the repository is <code>&lt;owner&gt;.github.io</code>, the publisher defaults to the site root (<code>''</code>) so custom-domain/root-site links work.</li>
+<li><code>docs:build</code> by default uses the root base path for local preview; <code>docs:serve</code> always rebuilds with base path <code>''</code>.</li>
+</ul>
+</li>
+<li>Create the matching release tag (for <code>0.1.0</code>, <code>git tag v0.1.0 &amp;&amp; git push origin v0.1.0</code>) and GitHub release after CI/Pages verification.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li><strong><code>quarto render --to ipynb</code> errors inside a book</strong> — the builder and local preview render an isolated standalone copy with the book directory on Pandoc's resource path. Relative figures resolve, but project includes, shortcodes and other relative data paths may not; see <a href="/tahrir/developer/embedding/#preview-generation-limitation">Embedding</a>.</li>
+<li><strong>Preview stale after reload</strong> — opening the window immediately refreshes a restored stale draft; Markdown-only edits rebuild locally, while changed code cells show <strong>Code not executed in this preview</strong> unless signed in and <strong>Local Quarto</strong> is selected on localhost.</li>
+<li><strong><code>--no-execute</code> refuses a project</strong> — the book declares Quarto <code>pre-render</code>/<code>post-render</code> hooks, filters, or <code>_extensions</code>. Remove them or explicitly pass <code>--allow-project-hooks</code> only for trusted books (the ambient environment cannot enable this).</li>
+<li><strong>E2E cannot find Chrome</strong> — install Chrome or set <code>CHROME_PATH</code>.</li>
+<li><strong>Gateway starts in manual-only mode</strong> — <code>GITHUB_CLIENT_ID</code> or <code>GITHUB_CLIENT_SECRET</code> is missing, or <code>ALLOWED_REPOS</code> is empty so submissions are rejected. Check <code>/healthz</code>.</li>
+<li><strong>OAuth callback fails</strong> — <code>PUBLIC_GATEWAY_URL</code> must match the registered callback URL, and <code>return_to</code> must be in <code>ALLOWED_BOOK_ORIGINS</code>.</li>
+<li><strong>Sessions invalidate on restart</strong> — set a stable <code>SESSION_SECRET</code> of at least 32 characters (<code>NODE_ENV=production</code> requires it; shorter configured values fail startup).</li>
+<li><strong>Local review sign-in</strong> — <code>local:review</code> strips GitHub auth env vars by default and never auto-reads <code>gh auth token</code>; export <code>TAHRIR_GITHUB_TOKEN</code> or OAuth credentials and pass <code>--local-auth</code>. The book and gateway use separate loopback ports (<code>--port</code>, <code>--gateway-port</code>); the book is served with scripts removed and a nonce-based CSP.</li>
+<li><strong>Stale browser bundle</strong> — run <code>bun run build</code> / <code>bun run demo:build</code>; <code>review/</code> files are served with <code>no-cache</code>, but hard-refresh if a cached page remains.</li>
+</ul>
+</article></main>
+  </div>
+  <footer class="site-footer">
+    Tahrir documentation · <a href="https://github.com/mohdibntarek/tahrir" target="_blank" rel="noopener noreferrer">GitHub repository<span class="sr-only"> (opens in a new tab)</span></a> · <a href="https://github.com/mohdibntarek/tahrir/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License<span class="sr-only"> (opens in a new tab)</span></a>
+  </footer>
+</body>
+</html>
