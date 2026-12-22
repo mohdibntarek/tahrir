@@ -16,6 +16,10 @@ export interface ChapterRef {
 export interface ReviewManifest {
   bookTitle?: string;
   repo?: RepoConfig;
+  /** Optional branch the reviewed pages were built from. */
+  branch?: string;
+  /** Optional release tag when the reviewed pages were built from a release. */
+  release?: string;
   /** Optional book directory inside the repository (for example "examples/book"). */
   bookFolder?: string;
   chapters: ChapterRef[];

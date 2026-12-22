@@ -18,7 +18,9 @@ interface MockOptions {
   push?: boolean;
   forkFlow?: boolean;
   forkDenied?: boolean;
+  forkSyncConflict?: boolean;
   pullContent?: Record<string, string>;
+  branchContent?: Record<string, string>;
   rateLimit?: number;
   unsafeUrls?: boolean;
   missingHeadRepo?: boolean;
@@ -76,6 +78,10 @@ function makeGitHubMock(options: MockOptions = {}) {
     }
     const targetOwner = forkFlow ? login : 'alice';
 
+    if (method === 'POST' && decodeURIComponent(url.pathname) === `/repos/${targetOwner}/book/merge-upstream`) {
+      if (options.forkSyncConflict) return json({ message: 'merge conflict' }, 409);
+      return json({ message: 'Successfully fetched and fast-forwarded from upstream', merge_type: 'fast-forward', base_branch: 'main' });
+    }
     if (method === 'GET' && decodeURIComponent(url.pathname) === `/repos/${targetOwner}/book/git/ref/heads/review/${login}/thread/1`) {
       if (calls.some((call) => call.method === 'POST' && call.url.endsWith('/git/refs'))) {
         return json({ ref: `refs/heads/review/${login}/thread/1`, object: { sha: 'base-sha' } });
@@ -93,7 +99,8 @@ function makeGitHubMock(options: MockOptions = {}) {
     }
     if (method === 'GET' && decodeURIComponent(url.pathname).startsWith(`/repos/${targetOwner}/book/contents/`)) {
       const path = decodeURIComponent(url.pathname).split('/contents/')[1] ?? '';
-      const content = options.pullContent?.[path];
+      const ref = url.searchParams.get('ref') ?? '';
+      const content = options.pullContent?.[path] ?? (ref.startsWith('review/') ? undefined : options.branchContent?.[path]);
       if (content !== undefined) {
         return json({ sha: 'blob-pr', content: Buffer.from(content, 'utf8').toString('base64') });
       }
@@ -348,6 +355,63 @@ describe('stateless gateway', () => {
     expect(Buffer.from((putCall?.body as { content: string }).content, 'base64').toString('utf8')).toBe('# Changed\n');
   });
 
+  it('merges reviewer edits onto the latest base branch content before creating a PR', async () => {
+    const base = '# Chapter\n\nBase.\n';
+    const latest = '# Chapter\n\nBase.\n\nUpstream addition.\n';
+    const submitted = 'Local addition.\n\n# Chapter\n\nBase.\n';
+    const { fetchImpl, calls } = makeGitHubMock({ branchContent: { 'chapter.qmd': latest } });
+    const app = createApp(makeConfig(fetchImpl));
+    const { sessionCookie, csrf } = await login(app);
+    const res = await app.request('http://localhost:8787/api/github/submissions', {
+      method: 'POST',
+      headers: { Cookie: `tahrir_session=${sessionCookie}`, 'X-Tahrir-CSRF': csrf, Origin: 'http://localhost:8000', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repo: 'alice/book',
+        mode: 'create_pr',
+        title: 'Merged PR',
+        body: 'Body',
+        branch: 'review/alice/thread/1',
+        files: [{ path: 'chapter.qmd', content: submitted, baseContent: base }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const putCall = calls.find((call) => call.method === 'PUT' && call.url.includes('/contents/chapter.qmd'));
+    const content = Buffer.from((putCall?.body as { content: string }).content, 'base64').toString('utf8');
+    expect(content).toContain('Local addition.');
+    expect(content).toContain('Upstream addition.');
+    const readIndex = calls.findIndex(
+      (call) => call.method === 'GET' && decodeURIComponent(call.url).includes('/contents/chapter.qmd?ref=main'),
+    );
+    const refIndex = calls.findIndex((call) => call.method === 'POST' && call.url.endsWith('/git/refs'));
+    expect(readIndex).toBeGreaterThanOrEqual(0);
+    expect(readIndex).toBeLessThan(refIndex);
+  });
+
+  it('fails conflicts with the latest base branch instead of overwriting it', async () => {
+    const base = '# Chapter\n\nBase line.\n';
+    const latest = '# Chapter\n\nUpstream edit.\n';
+    const submitted = '# Chapter\n\nReviewer edit.\n';
+    const { fetchImpl, calls } = makeGitHubMock({ branchContent: { 'chapter.qmd': latest } });
+    const app = createApp(makeConfig(fetchImpl));
+    const { sessionCookie, csrf } = await login(app);
+    const res = await app.request('http://localhost:8787/api/github/submissions', {
+      method: 'POST',
+      headers: { Cookie: `tahrir_session=${sessionCookie}`, 'X-Tahrir-CSRF': csrf, Origin: 'http://localhost:8000', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repo: 'alice/book',
+        mode: 'create_pr',
+        title: 'Conflicting PR',
+        body: 'Body',
+        branch: 'review/alice/thread/1',
+        files: [{ path: 'chapter.qmd', content: submitted, baseContent: base }],
+      }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.text()).toContain('conflicts with your edits');
+    expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/git/refs'))).toBe(false);
+    expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/pulls'))).toBe(false);
+  });
+
   it('creates a stacked PR base on a previous layer when using a same-repo branch', async () => {
     const { fetchImpl, calls } = makeGitHubMock();
     const app = createApp(makeConfig(fetchImpl));
@@ -452,6 +516,12 @@ describe('stateless gateway', () => {
     expect(pullCall?.body).toMatchObject({ head: 'bob:review/bob/thread/1', base: 'main' });
     const putCall = calls.find((call) => call.method === 'PUT' && call.url.includes('/contents/chapter.qmd'));
     expect(putCall?.url).toContain('/repos/bob/book/contents/chapter.qmd');
+    const syncIndex = calls.findIndex(
+      (call) => call.method === 'POST' && decodeURIComponent(call.url).endsWith('/repos/bob/book/merge-upstream'),
+    );
+    const refIndex = calls.findIndex((call) => call.method === 'POST' && call.url.endsWith('/git/refs'));
+    expect(syncIndex).toBeGreaterThanOrEqual(0);
+    expect(refIndex).toBeGreaterThan(syncIndex);
 
     const stackRes = await app.request('http://localhost:8787/api/github/submissions', {
       method: 'POST',

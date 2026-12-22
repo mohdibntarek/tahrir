@@ -17,6 +17,7 @@ export interface GatewaySession {
 export interface SubmissionFile {
   path: string;
   content: string;
+  baseContent?: string;
   message?: string;
 }
 

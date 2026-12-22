@@ -103,6 +103,10 @@ button, select, textarea, input { font: inherit; }
 .tahrir-chapter, .tahrir-provider-select { max-width: 220px; padding: 7px 10px; border: 1px solid var(--tahrir-line); border-radius: 9px; background: #fff; color: var(--tahrir-ink); }
 .tahrir-account { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tahrir-muted); }
 .tahrir-account strong { color: var(--tahrir-ink); }
+.tahrir-ref-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--tahrir-line); border-radius: 999px; background: #fff; color: var(--tahrir-muted); font-size: 12px; white-space: nowrap; }
+.tahrir-ref-chip strong { color: var(--tahrir-ink); }
+.tahrir-ref-chip.is-blocked { background: var(--tahrir-warn-soft); border-color: #efddb0; color: var(--tahrir-warn); }
+.tahrir-ref-chip.is-blocked strong { color: var(--tahrir-warn); }
 .tahrir-icon { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
 
 .tahrir-btn {

@@ -149,6 +149,7 @@ describe('Tahrir review window', () => {
     const shadow = await openAndLoad(host);
     const overlay = shadow.querySelector<HTMLElement>('.tahrir-overlay');
     expect(overlay?.hidden).toBe(false);
+    expect(shadow.querySelector('.tahrir-ref-chip')?.textContent).toContain('Branch: main');
     expect(shadow.querySelector<HTMLTextAreaElement>('.tahrir-editor')?.value).toBe(QMD);
     expect(shadow.querySelector('.tahrir-editor-info')?.textContent).toBe('5 lines · unchanged');
     expect(shadow.querySelectorAll('.tahrir-cell')).toHaveLength(2);
@@ -621,6 +622,72 @@ describe('Tahrir review window', () => {
     expect(openSpy.mock.calls[0]?.[2]).toBe('noopener,noreferrer');
     expect(shadow.querySelector<HTMLElement>('.tahrir-submit-preview')?.hidden).toBe(true);
     expect(shadow.querySelector('.tahrir-status')?.textContent).toContain('Opened GitHub issue form');
+  });
+
+  it('shows a non-default branch and asks the reviewer to switch before creating a PR', async () => {
+    const manifest = { ...MANIFEST, branch: 'feature/test' };
+    const submissions: string[] = [];
+    installStaticFetch((url, init) => {
+      if (url.endsWith('/manifest.json')) return jsonResponse(manifest);
+      if (url === 'http://localhost:8788/healthz') return jsonResponse({ ok: true, oauthConfigured: true });
+      if (url === 'http://localhost:8788/auth/session') {
+        return jsonResponse({ authenticated: true, login: 'alice', csrfToken: 'csrf-token', scopes: 'public_repo' });
+      }
+      if (url === 'http://localhost:8788/api/github/repository?repo=alice%2Fbook') {
+        return jsonResponse({ repo: 'alice/book', canPush: true, fork: null });
+      }
+      if (url === 'http://localhost:8788/api/github/submissions') {
+        submissions.push(String(init?.body ?? ''));
+        return jsonResponse({});
+      }
+      return null;
+    });
+    const host = mount({ projectId: `test-${Math.random().toString(36).slice(2)}`, gatewayUrl: 'http://localhost:8788' });
+    const shadow = await openAndLoad(host);
+    await waitFor(() => shadow.querySelector('.tahrir-account')?.textContent?.includes('alice'));
+    expect(shadow.querySelector('.tahrir-ref-chip')?.textContent).toContain('Branch: feature/test');
+    await editAndWait(shadow, `${QMD}\nBranch edit.\n`);
+    const createButton = await waitFor(() => {
+      const button = shadow.querySelector<HTMLButtonElement>('[data-action="create-pr"]');
+      return button && !button.disabled ? button : null;
+    });
+    createButton.click();
+    await waitFor(() => shadow.querySelector('.tahrir-status')?.textContent?.includes('Switch to main first'));
+    expect(shadow.querySelector<HTMLElement>('.tahrir-submit-preview')?.hidden).toBe(true);
+    expect(submissions).toHaveLength(0);
+  });
+
+  it('shows a release page and blocks PR creation until switching to the default branch', async () => {
+    const manifest = { ...MANIFEST, release: 'v0.17.2' };
+    const submissions: string[] = [];
+    installStaticFetch((url, init) => {
+      if (url.endsWith('/manifest.json')) return jsonResponse(manifest);
+      if (url === 'http://localhost:8788/healthz') return jsonResponse({ ok: true, oauthConfigured: true });
+      if (url === 'http://localhost:8788/auth/session') {
+        return jsonResponse({ authenticated: true, login: 'alice', csrfToken: 'csrf-token', scopes: 'public_repo' });
+      }
+      if (url === 'http://localhost:8788/api/github/repository?repo=alice%2Fbook') {
+        return jsonResponse({ repo: 'alice/book', canPush: true, fork: null });
+      }
+      if (url === 'http://localhost:8788/api/github/submissions') {
+        submissions.push(String(init?.body ?? ''));
+        return jsonResponse({});
+      }
+      return null;
+    });
+    const host = mount({ projectId: `test-${Math.random().toString(36).slice(2)}`, gatewayUrl: 'http://localhost:8788' });
+    const shadow = await openAndLoad(host);
+    await waitFor(() => shadow.querySelector('.tahrir-account')?.textContent?.includes('alice'));
+    expect(shadow.querySelector('.tahrir-ref-chip')?.textContent).toContain('Release: v0.17.2');
+    await editAndWait(shadow, `${QMD}\nRelease edit.\n`);
+    const createButton = await waitFor(() => {
+      const button = shadow.querySelector<HTMLButtonElement>('[data-action="create-pr"]');
+      return button && !button.disabled ? button : null;
+    });
+    createButton.click();
+    await waitFor(() => shadow.querySelector('.tahrir-status')?.textContent?.includes('from release v0.17.2'));
+    expect(shadow.querySelector<HTMLElement>('.tahrir-submit-preview')?.hidden).toBe(true);
+    expect(submissions).toHaveLength(0);
   });
 
   it('does not expose PR buttons without a gateway and shows gateway PR modes when signed in', async () => {

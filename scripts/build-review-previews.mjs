@@ -276,6 +276,19 @@ function githubRepo(env, bookDir) {
   return gitHubRepoFromGit(bookDir);
 }
 
+export function sourceRefFromEnv(env = process.env) {
+  const event = String(env.GITHUB_EVENT_NAME ?? '').trim();
+  const headRef = String(env.GITHUB_HEAD_REF ?? '').trim();
+  if ((event === 'pull_request' || event === 'pull_request_target') && headRef && validGitBranchName(headRef)) {
+    return { branch: headRef };
+  }
+  const refType = String(env.GITHUB_REF_TYPE ?? '').trim();
+  const refName = String(env.GITHUB_REF_NAME ?? '').trim();
+  if (refType === 'tag' && refName && validGitBranchName(refName)) return { release: refName };
+  if (refType === 'branch' && refName && validGitBranchName(refName)) return { branch: refName };
+  return {};
+}
+
 function githubDefaultBranch(env) {
   const explicit = (env.TAHRIR_BRANCH ?? '').trim();
   if (explicit) return explicit;
@@ -427,6 +440,11 @@ function main() {
   }
   const branch = typeof args.branch === 'string' ? args.branch.trim() : githubDefaultBranch(process.env);
   if (!validGitBranchName(branch)) throw new Error('Invalid --branch name');
+  const envSource = sourceRefFromEnv(process.env);
+  const sourceBranch = typeof args['source-branch'] === 'string' ? args['source-branch'].trim() : envSource.branch;
+  const release = typeof args.release === 'string' ? args.release.trim() : envSource.release;
+  if (sourceBranch && !validGitBranchName(sourceBranch)) throw new Error('Invalid --source-branch name');
+  if (release && !validGitBranchName(release)) throw new Error('Invalid --release name');
   const repoPrefixRaw = typeof args['repo-prefix'] === 'string' ? args['repo-prefix'] : repoPrefixFor(bookDir, process.env);
   const repoPrefix = repoPrefixRaw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (repoPrefix && !isSafeRelativePath(repoPrefix)) {
@@ -599,6 +617,8 @@ function main() {
       if (!owner || !name) throw new Error('--repo must be in owner/name form');
       manifest.repo = { owner, name, defaultBranch: branch };
     }
+    if (sourceBranch) manifest.branch = sourceBranch;
+    if (release) manifest.release = release;
     writeFileSync(join(stagingDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     const backupDir = join(staticDirReal, `.tahrir-review-old-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     let backedUp = false;

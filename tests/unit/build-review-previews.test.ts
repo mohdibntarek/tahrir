@@ -11,6 +11,7 @@ import {
   isSafeRepoName,
   parseGitHubRemote,
   repoPrefixFor,
+  sourceRefFromEnv,
   uniqueSlug,
   validGitBranchName,
 } from '../../scripts/build-review-previews.mjs';
@@ -28,6 +29,21 @@ describe('build-review-previews ipynb render arguments', () => {
       `/book${delimiter}/work`,
     ]);
     expect(ipynbRenderArgs('chapter.qmd', false, '/book', '/work')).not.toContain('--no-execute');
+  });
+});
+
+describe('build-review-previews source ref detection', () => {
+  it('records pull request branches, branch pushes and release tags', () => {
+    expect(sourceRefFromEnv({ GITHUB_EVENT_NAME: 'pull_request', GITHUB_HEAD_REF: 'feature/book' })).toEqual({
+      branch: 'feature/book',
+    });
+    expect(sourceRefFromEnv({ GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'master' })).toEqual({
+      branch: 'master',
+    });
+    expect(sourceRefFromEnv({ GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v0.17.2' })).toEqual({
+      release: 'v0.17.2',
+    });
+    expect(sourceRefFromEnv({})).toEqual({});
   });
 });
 

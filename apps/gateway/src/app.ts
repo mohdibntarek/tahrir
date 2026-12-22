@@ -138,6 +138,7 @@ function isLoopbackRequest(c: Context): boolean {
 const fileSchema = z.object({
   path: z.string().min(1).max(500),
   content: z.string().max(1_000_000),
+  baseContent: z.string().max(1_000_000).optional(),
   message: z.string().max(300).optional(),
 });
 

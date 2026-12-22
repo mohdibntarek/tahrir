@@ -1,3 +1,5 @@
+import { mergeThreeWay } from './merge';
+
 function validGitHubName(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_.-]+$/.test(value) && value !== '.' && value !== '..';
 }
@@ -138,6 +140,7 @@ function enc(value: string): string {
 export interface SubmissionFileInput {
   path: string;
   content: string;
+  baseContent?: string;
   message?: string;
 }
 
@@ -296,36 +299,65 @@ export class GitHubSubmissionService {
     return { ...this.forkSummary(input.login, input.repo, result.fork), created: result.created };
   }
 
-  private async applyFiles(
+  private async readFile(
+    client: GitHubClient,
+    owner: string,
+    repo: string,
+    path: string,
+    ref: string,
+  ): Promise<{ content: string; sha: string } | null> {
+    const existing = await client.request<GitHubContent>(
+      'GET',
+      `/repos/${enc(owner)}/${enc(repo)}/contents/${path.split('/').map(enc).join('/')}?ref=${enc(ref)}`,
+      undefined,
+      { allow404: true },
+    );
+    if (!existing) return null;
+    if (typeof existing.content !== 'string') {
+      throw new GitHubHttpError(`Unable to read ${path} from ${ref}`, 502);
+    }
+    return {
+      content: Buffer.from(existing.content, 'base64').toString('utf8'),
+      sha: existing.sha,
+    };
+  }
+
+  private mergeWithLatest(file: SubmissionFileInput, latestContent: string, baseLabel: string): string {
+    if (file.baseContent === undefined) return file.content;
+    if (latestContent === file.baseContent) return file.content;
+    if (file.content === file.baseContent) return latestContent;
+    const merged = mergeThreeWay(file.baseContent, latestContent, file.content);
+    if (merged === null) {
+      throw new GitHubHttpError(
+        `The file "${file.path}" changed on ${baseLabel} since this review started and conflicts with your edits. Switch to ${baseLabel} and retry from the latest content.`,
+        409,
+      );
+    }
+    return merged;
+  }
+
+  private async putFile(
     client: GitHubClient,
     owner: string,
     repo: string,
     branch: string,
-    files: SubmissionFileInput[],
+    file: SubmissionFileInput,
+    content: string,
+    sha: string | undefined,
     fallbackMessage: string,
   ): Promise<string | undefined> {
-    let lastCommit: string | undefined;
-    for (const file of files) {
-      const existing = await client.request<GitHubContent>(
-        'GET',
-        `/repos/${enc(owner)}/${enc(repo)}/contents/${file.path.split('/').map(enc).join('/')}?ref=${enc(branch)}`,
-        undefined,
-        { allow404: true },
-      );
-      const body: Record<string, unknown> = {
-        message: file.message || fallbackMessage,
-        content: Buffer.from(file.content, 'utf8').toString('base64'),
-        branch,
-      };
-      if (existing?.sha) body.sha = existing.sha;
-      const result = await client.request<{ commit?: { sha?: string } }>(
-        'PUT',
-        `/repos/${enc(owner)}/${enc(repo)}/contents/${file.path.split('/').map(enc).join('/')}`,
-        body,
-      );
-      if (result?.commit?.sha) lastCommit = result.commit.sha;
-    }
-    return lastCommit;
+    const body: Record<string, unknown> = {
+      message: file.message || fallbackMessage,
+      content: Buffer.from(content, 'utf8').toString('base64'),
+      branch,
+    };
+    if (sha) body.sha = sha;
+    const result = await client.request<{ commit?: { sha?: string } }>(
+      'PUT',
+      `/repos/${enc(owner)}/${enc(repo)}/contents/${file.path.split('/').map(enc).join('/')}`,
+      body,
+    );
+    return result?.commit?.sha;
   }
 
   async createPr(token: string, input: CreatePrInput): Promise<SubmissionResult> {
@@ -345,6 +377,19 @@ export class GitHubSubmissionService {
       const { fork } = await this.ensureFork(client, input.owner, input.repo, input.login);
       targetOwner = input.login;
       prBase = fork.default_branch || repoInfo.default_branch;
+      try {
+        await client.request('POST', `/repos/${enc(targetOwner)}/${enc(input.repo)}/merge-upstream`, {
+          branch: prBase,
+        });
+      } catch (error) {
+        if (error instanceof GitHubHttpError) {
+          throw new GitHubHttpError(
+            `Could not sync ${targetOwner}/${input.repo} with upstream ${input.owner}/${input.repo} (${error.message}). Resolve the fork sync on GitHub, then retry.`,
+            error.status === 404 ? 502 : error.status,
+          );
+        }
+        throw error;
+      }
     }
 
     const existingBranch = await client.request<GitRef>(
@@ -363,11 +408,34 @@ export class GitHubSubmissionService {
     );
     if (!baseRef) throw new GitHubHttpError(`Base branch "${prBase}" was not found`, 400);
 
+    const prepared: Array<{ file: SubmissionFileInput; content: string; sha?: string }> = [];
+    for (const file of input.files) {
+      const existing = await this.readFile(client, targetOwner, input.repo, file.path, prBase);
+      prepared.push({
+        file,
+        content: this.mergeWithLatest(file, existing?.content ?? '', prBase),
+        sha: existing?.sha,
+      });
+    }
+
     await client.request('POST', `/repos/${enc(targetOwner)}/${enc(input.repo)}/git/refs`, {
       ref: `refs/heads/${input.branch}`,
       sha: baseRef.object.sha,
     });
-    const commitSha = await this.applyFiles(client, targetOwner, input.repo, input.branch, input.files, input.title);
+    let commitSha: string | undefined;
+    for (const item of prepared) {
+      const sha = await this.putFile(
+        client,
+        targetOwner,
+        input.repo,
+        input.branch,
+        item.file,
+        item.content,
+        item.sha,
+        input.title,
+      );
+      if (sha) commitSha = sha;
+    }
     const head = placement === 'fork' ? `${input.login}:${input.branch}` : input.branch;
     const pr = await client.request<GitHubPull>('POST', `/repos/${enc(input.owner)}/${enc(input.repo)}/pulls`, {
       title: input.title,
@@ -421,7 +489,35 @@ export class GitHubSubmissionService {
     if (headRepo !== input.repo.toLowerCase()) {
       throw new GitHubHttpError('The pull request head repository does not match', 403);
     }
-    const commitSha = await this.applyFiles(client, targetOwner, input.repo, input.branch, input.files, input.title);
+    const prBase = pr.base?.ref || repoInfo.default_branch;
+    const prepared: Array<{ file: SubmissionFileInput; content: string; sha?: string }> = [];
+    for (const file of input.files) {
+      const branchFile = await this.readFile(client, targetOwner, input.repo, file.path, input.branch);
+      let latestBase = '';
+      if (file.baseContent !== undefined) {
+        const baseFile = await this.readFile(client, input.owner, input.repo, file.path, prBase);
+        latestBase = baseFile?.content ?? '';
+      }
+      prepared.push({
+        file,
+        content: this.mergeWithLatest(file, latestBase, prBase),
+        sha: branchFile?.sha,
+      });
+    }
+    let commitSha: string | undefined;
+    for (const item of prepared) {
+      const sha = await this.putFile(
+        client,
+        targetOwner,
+        input.repo,
+        input.branch,
+        item.file,
+        item.content,
+        item.sha,
+        input.title,
+      );
+      if (sha) commitSha = sha;
+    }
     return {
       mode: 'update_pr',
       placement: input.placement,

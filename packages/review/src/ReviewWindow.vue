@@ -494,6 +494,29 @@ let chapterAbort: AbortController | null = null;
 let previewRunId = 0;
 
 const repo = computed<RepoConfig | null>(() => config.repo ?? s.manifest?.repo ?? null);
+const expectedBranch = computed(() => {
+  const branch = repo.value?.defaultBranch;
+  return branch && validBranchName(branch) ? branch : 'master';
+});
+const sourceRelease = computed(() => {
+  const release = s.manifest?.release;
+  return typeof release === 'string' && release ? release : '';
+});
+const sourceBranch = computed(() => {
+  const branch = s.manifest?.branch;
+  if (typeof branch === 'string' && branch) return branch;
+  return expectedBranch.value;
+});
+const reviewSourceBlockMessage = computed(() => {
+  if (sourceRelease.value) {
+    return `This review page is from release ${sourceRelease.value}. Switch to ${expectedBranch.value} first before making a PR.`;
+  }
+  if (sourceBranch.value !== expectedBranch.value) {
+    return `This review page is from branch ${sourceBranch.value}. Switch to ${expectedBranch.value} first before making a PR.`;
+  }
+  return '';
+});
+const reviewSourceBlocked = computed(() => Boolean(reviewSourceBlockMessage.value));
 const chapterOptions = computed(() => s.manifest?.chapters ?? []);
 const showChapterSelect = computed(() => chapterOptions.value.length > 1);
 const hasLocalPreview = computed(
@@ -2019,6 +2042,10 @@ async function submitViaGateway(kind: 'create' | 'update' | 'stack' | 'issue'): 
     setStatus('No GitHub repository is configured for this book.', 'error');
     return;
   }
+  if (kind !== 'issue' && reviewSourceBlocked.value) {
+    setStatus(reviewSourceBlockMessage.value, 'error');
+    return;
+  }
   if (!hasLocalChanges.value) {
     setStatus('No local changes to submit.', 'info');
     return;
@@ -2047,7 +2074,12 @@ async function submitViaGateway(kind: 'create' | 'update' | 'stack' | 'issue'): 
   }
 
   const files = [
-    { path: chapter.qmdPath, content: s.qmdText, message: `Review update for ${chapter.title}` },
+    {
+      path: chapter.qmdPath,
+      content: s.qmdText,
+      baseContent: s.baseQmd,
+      message: `Review update for ${chapter.title}`,
+    },
   ];
   let request: GatewaySubmissionRequest;
   let localMode: SubmissionMode;
@@ -2082,7 +2114,7 @@ async function submitViaGateway(kind: 'create' | 'update' | 'stack' | 'issue'): 
       { label: 'Action', value: newPr ? 'Open a new draft pull request' : 'Create draft pull request' },
       { label: 'Repository', value: repoFullName(targetRepo) },
       { label: 'Branch', value: branch },
-      { label: 'Base', value: targetRepo.defaultBranch || 'main' },
+      { label: 'Base', value: expectedBranch.value },
       { label: 'File', value: chapter.qmdPath },
     );
   } else if (kind === 'update' && latest) {
@@ -2976,6 +3008,12 @@ async function doInit(): Promise<void> {
         throw new Error('Review manifest has an invalid repository branch');
       }
     }
+    if (manifest.branch !== undefined && (typeof manifest.branch !== 'string' || !validBranchName(manifest.branch))) {
+      throw new Error('Review manifest has an invalid source branch');
+    }
+    if (manifest.release !== undefined && (typeof manifest.release !== 'string' || !validBranchName(manifest.release))) {
+      throw new Error('Review manifest has an invalid release');
+    }
     if (manifest.bookFolder && !validRelativePath(manifest.bookFolder)) {
       throw new Error('Review manifest has an invalid book folder');
     }
@@ -3068,6 +3106,14 @@ api.destroy = destroy;
           <div class="tahrir-subtitle">{{ s.subtitle }}</div>
         </div>
         <div class="tahrir-header-actions">
+          <span
+            class="tahrir-ref-chip"
+            :class="{ 'is-blocked': reviewSourceBlocked }"
+            :title="reviewSourceBlocked ? reviewSourceBlockMessage : 'Branch or release this review page was built from'"
+          >
+            <template v-if="sourceRelease">Release: <strong>{{ sourceRelease }}</strong></template>
+            <template v-else>Branch: <strong>{{ sourceBranch }}</strong></template>
+          </span>
           <select
             class="tahrir-chapter"
             aria-label="Choose chapter"
