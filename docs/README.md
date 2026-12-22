@@ -2,6 +2,8 @@
 
 Start with the [User documentation](user-guide.md) or [Developer documentation](development.md).
 
+> **Status:** Tahrir is still in beta and under active development. Interfaces, APIs, manifests, preview behavior and UI may change between releases.
+
 Tahrir embeds a local-first review window into a Quarto book page: editing, previews, navigation and drafts run client-side without an app server, while GitHub sign-in and automatic submissions are optional through the stateless gateway (and Local Quarto code execution is localhost-only). Reviewers edit `.qmd` source beside a read-only notebook preview, keep drafts in the browser, and submit either manually through GitHub or automatically through the gateway.
 
 - [User guide](user-guide.md) — reviewer walkthrough: opening the window, editing qmd, source/preview navigation, drafts, previews, highlighted-text issues, PRs, issues and troubleshooting.
