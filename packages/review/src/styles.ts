@@ -65,7 +65,7 @@ button, select, textarea, input { font: inherit; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  padding: 16px;
 }
 .tahrir-backdrop {
   position: absolute;
@@ -77,8 +77,8 @@ button, select, textarea, input { font: inherit; }
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(2200px, calc(100vw - 12px));
-  height: min(98vh, 1600px);
+  width: min(2200px, calc(100vw - 32px));
+  height: min(1600px, calc(100vh - 32px));
   background: var(--tahrir-bg);
   border: 1px solid rgba(255,255,255,0.4);
   border-radius: 12px;

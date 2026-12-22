@@ -2,6 +2,22 @@
 
 All notable changes to Tahrir are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-22
+
+### Added
+
+- The review window displays the source branch or release and blocks PR creation/updates from non-default branches or releases until the reviewer switches to the default branch.
+- Tahrir syncs forks with upstream and merges reviewer edits with the latest base-branch content before opening or updating a PR, reporting merge conflicts instead of overwriting newer changes.
+
+### Changed
+
+- Increased the desktop review window outer margin slightly.
+- Review manifests record the source branch or release used to build the artifacts.
+
+### Fixed
+
+- Preserved TeX math before Markdown rendering so ipynb previews render matrices, row-break backslashes, and standalone `=` lines correctly.
+
 ## [0.1.1] - 2026-12-22
 
 ### Fixed

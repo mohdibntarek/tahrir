@@ -133,7 +133,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: plan
-        uses: mohdibntarek/tahrir/actions/ci-plan@v0.1.1
+        uses: mohdibntarek/tahrir/actions/ci-plan@v0.1.2
         with:
           book-dir: .   # auto-detects _quarto.yml or .github/tahrir.yml
 
@@ -192,7 +192,7 @@ jobs:
       # Install your book's Python/R/language dependencies first.
       - name: Build Tahrir review previews
         id: tahrir
-        uses: mohdibntarek/tahrir/actions/review-preview@v0.1.1
+        uses: mohdibntarek/tahrir/actions/review-preview@v0.1.2
         with:
           book-dir: .
           # Omit static-dir to use the Quarto book output-dir.
