@@ -19,7 +19,7 @@ Clicking a cell in the read-only `.ipynb` preview (generated natively by Quarto)
 
 ## Motivation
 
-Tahrir was built to make it easy for the community to review and contribute edits to the [TopOpt.jl theory book](https://juliatopopt.github.io/TopOpt.jl/stable/book/index.html).
+Tahrir was built to make it easy for the community to review and contribute edits to the [TopOpt.jl theory book](https://topopt.dev/dev/book/).
 
 I didn't like any of the options available for collaborative writing, editing and reviewing of Quarto-generated books, so I built (vibe-coded) my own called Tahrir. The key requirements were:
 
